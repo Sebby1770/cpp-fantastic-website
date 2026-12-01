@@ -55,7 +55,7 @@ check() {
 }
 
 check "$BASE/" "AsterForge"
-check "$BASE/api/health" '"version":"4.0.0"'
+check "$BASE/api/health" '"version":"4.4.0"'
 check "$BASE/api/version" '"/api/stream"'
 check "$BASE/api/presets" '"presets"'
 check "$BASE/api/presets" '"pulse"'
@@ -66,6 +66,14 @@ check "$BASE/api/share?seed=smoke%20space&mode=bad&intensity=200&tempo=0&density
 check "$BASE/api/sky?seed=smoke&layers=3" '"layers"'
 check "$BASE/api/orbit?seed=smoke&planets=4" '"planets"'
 check "$BASE/api/constellation?seed=smoke&points=12" '"points"'
+check "$BASE/api/eclipse?seed=smoke&rays=8" '"corona"'
+check "$BASE/api/version" '"/api/eclipse"'
+check "$BASE/api/meteors?seed=smoke&count=6" '"meteors"'
+check "$BASE/api/version" '"/api/meteors"'
+check "$BASE/api/aurora?seed=smoke&bands=4" '"curtains"'
+check "$BASE/api/version" '"/api/aurora"'
+check "$BASE/api/rings?seed=smoke&count=3" '"rings"'
+check "$BASE/api/version" '"/api/rings"'
 check "$BASE/api/catalog" '"palettes"'
 check "$BASE/api/metrics" '"latency_ms"'
 

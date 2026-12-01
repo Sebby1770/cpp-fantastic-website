@@ -124,6 +124,33 @@ int main() {
     const std::string share = aster::build_share_json({{"seed", "smoke space"}, {"mode", "bad"}});
     CHECK(share.find("\"mode\":\"orbit\"") != std::string::npos);
 
+    const std::string eclipse = aster::build_eclipse_json({{"seed", "smoke"}, {"rays", "8"}});
+    CHECK(eclipse.find("\"corona\"") != std::string::npos);
+    CHECK(eclipse.find("\"phase\"") != std::string::npos);
+    CHECK(eclipse.find("\"umbra\"") != std::string::npos);
+    CHECK(eclipse == aster::build_eclipse_json({{"seed", "smoke"}, {"rays", "8"}}));
+    const std::string meteors = aster::build_meteors_json({{"seed", "smoke"}, {"count", "6"}});
+    CHECK(meteors.find("\"meteors\"") != std::string::npos);
+    CHECK(meteors.find("\"radiant\"") != std::string::npos);
+    CHECK(meteors.find("\"speed\"") != std::string::npos);
+    CHECK(meteors == aster::build_meteors_json({{"seed", "smoke"}, {"count", "6"}}));
+    const std::string aurora = aster::build_aurora_json({{"seed", "smoke"}, {"bands", "4"}});
+    CHECK(aurora.find("\"curtains\"") != std::string::npos);
+    CHECK(aurora.find("\"glow\"") != std::string::npos);
+    CHECK(aurora.find("\"drift\"") != std::string::npos);
+    CHECK(aurora == aster::build_aurora_json({{"seed", "smoke"}, {"bands", "4"}}));
+    const std::string rings = aster::build_rings_json({{"seed", "smoke"}, {"count", "3"}});
+    CHECK(rings.find("\"rings\"") != std::string::npos);
+    CHECK(rings.find("\"spin\"") != std::string::npos);
+    CHECK(rings.find("\"tilt\"") != std::string::npos);
+    CHECK(rings == aster::build_rings_json({{"seed", "smoke"}, {"count", "3"}}));
+    const std::string version = aster::build_version_json();
+    CHECK(version.find("\"/api/eclipse\"") != std::string::npos);
+    CHECK(version.find("\"/api/meteors\"") != std::string::npos);
+    CHECK(version.find("\"/api/aurora\"") != std::string::npos);
+    CHECK(version.find("\"/api/rings\"") != std::string::npos);
+    CHECK(version.find("4.4.0") != std::string::npos);
+
     if (g_failed != 0) {
         std::cerr << g_failed << " failed, " << g_passed << " passed\n";
         return 1;

@@ -552,6 +552,106 @@ inline std::string build_constellation_json(const std::map<std::string, std::str
     return root.done().str();
 }
 
+inline std::string build_eclipse_json(const std::map<std::string, std::string>& query) {
+    const std::string seed_text = string_param(query, "seed", "sebby");
+    const int rays = int_param(query, "rays", 12, 6, 36);
+    std::mt19937 rng(stable_seed("eclipse:" + seed_text + ":" + std::to_string(rays)));
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+
+    Json::Arr corona;
+    for (int i = 0; i < rays; ++i) {
+        Json::Obj ray;
+        ray.kv("angle", unit(rng));
+        ray.kv("length", 0.18 + unit(rng) * 0.55);
+        ray.kv("width", 0.012 + unit(rng) * 0.035);
+        ray.kv("hue", static_cast<int>(unit(rng) * 40.0));
+        corona.push(ray.done());
+    }
+
+    Json::Obj root;
+    root.kv("seed", seed_text);
+    root.kv("phase", 0.2 + unit(rng) * 0.6);
+    root.kv("umbra", 0.07 + unit(rng) * 0.05);
+    root.kv("corona", corona.done());
+    return root.done().str();
+}
+
+inline std::string build_meteors_json(const std::map<std::string, std::string>& query) {
+    const std::string seed_text = string_param(query, "seed", "sebby");
+    const int count = int_param(query, "count", 16, 4, 48);
+    std::mt19937 rng(stable_seed("meteors:" + seed_text + ":" + std::to_string(count)));
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+
+    Json::Arr meteors;
+    for (int i = 0; i < count; ++i) {
+        Json::Obj rock;
+        rock.kv("x", unit(rng));
+        rock.kv("y", unit(rng));
+        rock.kv("angle", unit(rng));
+        rock.kv("length", 0.08 + unit(rng) * 0.22);
+        rock.kv("speed", 0.4 + unit(rng) * 1.6);
+        rock.kv("hue", static_cast<int>(12.0 + unit(rng) * 36.0));
+        meteors.push(rock.done());
+    }
+
+    Json::Obj root;
+    root.kv("seed", seed_text);
+    root.kv("count", count);
+    root.kv("radiant", unit(rng));
+    root.kv("meteors", meteors.done());
+    return root.done().str();
+}
+
+inline std::string build_aurora_json(const std::map<std::string, std::string>& query) {
+    const std::string seed_text = string_param(query, "seed", "sebby");
+    const int bands = int_param(query, "bands", 5, 3, 12);
+    std::mt19937 rng(stable_seed("aurora:" + seed_text + ":" + std::to_string(bands)));
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+
+    Json::Arr curtains;
+    for (int i = 0; i < bands; ++i) {
+        Json::Obj band;
+        band.kv("y", 0.08 + unit(rng) * 0.7);
+        band.kv("height", 0.06 + unit(rng) * 0.16);
+        band.kv("hue", static_cast<int>(120.0 + unit(rng) * 80.0));
+        band.kv("alpha", 0.25 + unit(rng) * 0.5);
+        band.kv("drift", 0.4 + unit(rng) * 1.4);
+        curtains.push(band.done());
+    }
+
+    Json::Obj root;
+    root.kv("seed", seed_text);
+    root.kv("bands", bands);
+    root.kv("glow", 0.2 + unit(rng) * 0.6);
+    root.kv("curtains", curtains.done());
+    return root.done().str();
+}
+
+inline std::string build_rings_json(const std::map<std::string, std::string>& query) {
+    const std::string seed_text = string_param(query, "seed", "sebby");
+    const int count = int_param(query, "count", 3, 2, 8);
+    std::mt19937 rng(stable_seed("rings:" + seed_text + ":" + std::to_string(count)));
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+
+    Json::Arr rings;
+    for (int i = 0; i < count; ++i) {
+        Json::Obj ring;
+        ring.kv("radius", 0.18 + i * 0.07 + unit(rng) * 0.03);
+        ring.kv("width", 0.006 + unit(rng) * 0.018);
+        ring.kv("tilt", unit(rng));
+        ring.kv("hue", static_cast<int>(18.0 + unit(rng) * 36.0));
+        ring.kv("gap", 0.01 + unit(rng) * 0.05);
+        rings.push(ring.done());
+    }
+
+    Json::Obj root;
+    root.kv("seed", seed_text);
+    root.kv("count", count);
+    root.kv("spin", unit(rng));
+    root.kv("rings", rings.done());
+    return root.done().str();
+}
+
 inline std::string build_catalog_json() {
     Json::Arr modes;
     for (const auto& preset : presets()) {
@@ -584,7 +684,10 @@ inline std::string build_version_json() {
     Json::Arr endpoints;
     for (const char* path : {"/api/health", "/api/version", "/api/presets", "/api/mission",
                              "/api/share", "/api/sky", "/api/orbit", "/api/constellation",
-                             "/api/catalog", "/api/metrics", "/api/stream", "/api/echo"}) {
+                             "/api/eclipse", "/api/meteors", "/api/aurora", "/api/rings", "/api/catalog",
+                             "/api/metrics",
+                             "/api/stream",
+                             "/api/echo"}) {
         endpoints.push(std::string(path));
     }
     Json::Obj root;

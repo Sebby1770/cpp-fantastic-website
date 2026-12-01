@@ -18,7 +18,7 @@
 
 namespace aster {
 
-inline constexpr const char* kVersion = "4.0.0";
+inline constexpr const char* kVersion = "4.4.0";
 inline constexpr const char* kService = "AsterForge";
 inline constexpr const char* kLanguage = "C++17";
 

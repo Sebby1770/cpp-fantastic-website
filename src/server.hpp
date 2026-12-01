@@ -350,6 +350,18 @@ private:
             if (request.path == "/api/constellation") {
                 return json_ok(build_constellation_json(request.query));
             }
+            if (request.path == "/api/eclipse") {
+                return json_ok(build_eclipse_json(request.query));
+            }
+            if (request.path == "/api/meteors") {
+                return json_ok(build_meteors_json(request.query));
+            }
+            if (request.path == "/api/aurora") {
+                return json_ok(build_aurora_json(request.query));
+            }
+            if (request.path == "/api/rings") {
+                return json_ok(build_rings_json(request.query));
+            }
             if (request.path == "/api/catalog") {
                 return json_ok(build_catalog_json());
             }
