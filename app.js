@@ -74,6 +74,8 @@ const elements = {
   auroraVeil: document.querySelector("#auroraVeil"),
   rings: document.querySelector("#ringToggle"),
   ringVeil: document.querySelector("#ringVeil"),
+  beacons: document.querySelector("#beaconToggle"),
+  beaconVeil: document.querySelector("#beaconVeil"),
   generate: document.querySelector("#generateButton"),
   randomizeSeed: document.querySelector("#randomizeSeed"),
   copy: document.querySelector("#copyButton"),
@@ -521,6 +523,44 @@ function paintRings(packet) {
   veil.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true">${ellipses}</svg>`;
 }
 
+function localBeacons(seed) {
+  const rng = mulberry32(fnv1a(`beacons:${seed}`));
+  const names = ["Cinder", "Quench", "Ember", "Slag", "Kiln", "Flare"];
+  const count = 5;
+  const beacons = Array.from({ length: count }, (_, index) => ({
+    x: 0.08 + rng() * 0.84,
+    y: 0.08 + rng() * 0.84,
+    mag: 0.35 + rng() * 0.65,
+    hue: Math.floor(16 + rng() * 40),
+    label: `${names[index % names.length]}${index + 1}`,
+  }));
+  return { seed, count, pulse: 0.4 + rng() * 1.2, beacons };
+}
+
+function paintBeacons(packet) {
+  const veil = elements.beaconVeil;
+  if (!veil) return;
+  const on = Boolean(elements.beacons && elements.beacons.checked && packet);
+  veil.hidden = !on;
+  if (!on) {
+    veil.innerHTML = "";
+    return;
+  }
+  const pulse = Math.max(0.4, Number(packet.pulse || 0.8));
+  veil.style.setProperty("--beacon-pulse", `${(2.4 / pulse).toFixed(2)}s`);
+  const lights = (packet.beacons || [])
+    .map((light) => {
+      const x = Number(light.x || 0.5) * 100;
+      const y = Number(light.y || 0.5) * 100;
+      const radius = (0.7 + Number(light.mag || 0.5) * 1.4).toFixed(2);
+      const hue = 16 + Number(light.hue || 0);
+      const label = String(light.label || "");
+      return `<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)})"><circle r="${radius}" fill="hsl(${hue} 92% 62%)"/><text y="${(Number(radius) + 2.4).toFixed(2)}" text-anchor="middle">${label}</text></g>`;
+    })
+    .join("");
+  veil.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true">${lights}</svg>`;
+}
+
 function localEclipse(seed) {
   const rng = mulberry32(fnv1a(`eclipse:${seed}`));
   return {
@@ -704,7 +744,7 @@ async function loadMission() {
   const config = currentConfig();
   try {
     if (state.live) {
-      const [mission, sky, orbit, eclipse, meteors, aurora, rings] = await Promise.all([
+      const [mission, sky, orbit, eclipse, meteors, aurora, rings, beacons] = await Promise.all([
         fetchJson(apiUrl("/api/mission", config)),
         fetchJson(apiUrl("/api/sky", { seed: config.seed, layers: 4 })).catch(() => localSky(config.seed)),
         fetchJson(apiUrl("/api/orbit", { seed: config.seed, planets: 5 })).catch(() => localOrbit(config.seed)),
@@ -712,6 +752,7 @@ async function loadMission() {
         fetchJson(apiUrl("/api/meteors", { seed: config.seed, count: 16 })).catch(() => localMeteors(config.seed)),
         fetchJson(apiUrl("/api/aurora", { seed: config.seed, bands: 5 })).catch(() => localAurora(config.seed)),
         fetchJson(apiUrl("/api/rings", { seed: config.seed, count: 3 })).catch(() => localRings(config.seed)),
+        fetchJson(apiUrl("/api/beacons", { seed: config.seed, count: 5 })).catch(() => localBeacons(config.seed)),
       ]);
       state.mission = mission;
       state.sky = sky;
@@ -720,6 +761,7 @@ async function loadMission() {
       state.meteors = meteors;
       state.aurora = aurora;
       state.rings = rings;
+      state.beacons = beacons;
     } else {
       state.mission = localMission(config);
       state.sky = localSky(config.seed);
@@ -728,11 +770,13 @@ async function loadMission() {
       state.meteors = localMeteors(config.seed);
       state.aurora = localAurora(config.seed);
       state.rings = localRings(config.seed);
+      state.beacons = localBeacons(config.seed);
     }
     paintEclipse(state.eclipse);
     paintMeteors(state.meteors);
     paintAurora(state.aurora);
     paintRings(state.rings);
+    paintBeacons(state.beacons);
     renderMission();
     syncUrl();
   } catch (error) {
@@ -745,10 +789,12 @@ async function loadMission() {
     state.meteors = localMeteors(config.seed);
     state.aurora = localAurora(config.seed);
     state.rings = localRings(config.seed);
+    state.beacons = localBeacons(config.seed);
     paintEclipse(state.eclipse);
     paintMeteors(state.meteors);
     paintAurora(state.aurora);
     paintRings(state.rings);
+    paintBeacons(state.beacons);
     renderMission();
     console.error(error);
   } finally {
@@ -1630,6 +1676,9 @@ function bindEvents() {
   }
   if (elements.rings) {
     elements.rings.addEventListener("change", () => paintRings(state.rings));
+  }
+  if (elements.beacons) {
+    elements.beacons.addEventListener("change", () => paintBeacons(state.beacons));
   }
   elements.saveSnapshot.addEventListener("click", saveCurrentSnapshot);
   elements.helpButton.addEventListener("click", () => toggleHelp(true));

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>AsterForge Cinderwell 4.4</title>
+    <title>AsterForge Cinderwell 4.5</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -28,7 +28,7 @@
         <div class="brand-lockup">
           <span class="brand-mark" aria-hidden="true"></span>
           <div>
-            <p class="eyebrow">Native C++17 · v4.4 · ringed well</p>
+            <p class="eyebrow">Native C++17 · v4.5 · beacon well</p>
             <h1>AsterForge</h1>
           </div>
         </div>
@@ -135,6 +135,10 @@
               <input id="ringToggle" type="checkbox" checked />
               <span>Rings</span>
             </label>
+            <label class="toggle-row">
+              <input id="beaconToggle" type="checkbox" checked />
+              <span>Beacons</span>
+            </label>
           </div>
           <div class="time-scale" role="group" aria-label="Time scale">
             <button class="scale-button" data-scale="0.25" type="button">0.25x</button>
@@ -173,6 +177,7 @@
         <div id="eclipseVeil" class="eclipse-veil" hidden></div>
         <div id="meteorVeil" class="meteor-veil" hidden></div>
         <div id="ringVeil" class="ring-veil" hidden></div>
+        <div id="beaconVeil" class="beacon-veil" hidden></div>
         <div class="hud-frame" aria-hidden="true"></div>
         <div class="kiln-ring" aria-hidden="true"></div>
         <div class="stage-topbar">
@@ -255,7 +260,7 @@
           <li><kbd>1</kbd>–<kbd>6</kbd> Heat: orbit bloom forge night pulse drift</li>
           <li>Drag to orbit · wheel to dolly · <kbd>F</kbd> dive (WASD / QE)</li>
           <li>Click a crystal for its plaque · PNG captures the live well</li>
-          <li>Eclipse, Meteors, Aurora, and Rings draw seeded overlays. They still appear when the API is absent</li>
+          <li>Eclipse, Meteors, Aurora, Rings, and Beacons draw seeded overlays. They still appear when the API is absent</li>
         </ul>
       </div>
     </div>
