@@ -66,6 +66,14 @@ const elements = {
   trails: document.querySelector("#trailToggle"),
   motion: document.querySelector("#motionToggle"),
   orbits: document.querySelector("#orbitToggle"),
+  eclipse: document.querySelector("#eclipseToggle"),
+  eclipseVeil: document.querySelector("#eclipseVeil"),
+  meteors: document.querySelector("#meteorToggle"),
+  meteorVeil: document.querySelector("#meteorVeil"),
+  aurora: document.querySelector("#auroraToggle"),
+  auroraVeil: document.querySelector("#auroraVeil"),
+  rings: document.querySelector("#ringToggle"),
+  ringVeil: document.querySelector("#ringVeil"),
   generate: document.querySelector("#generateButton"),
   randomizeSeed: document.querySelector("#randomizeSeed"),
   copy: document.querySelector("#copyButton"),
@@ -403,6 +411,154 @@ function localSky(seed) {
   };
 }
 
+function localMeteors(seed) {
+  const rng = mulberry32(fnv1a(`meteors:${seed}`));
+  const count = 16;
+  const meteors = Array.from({ length: count }, () => ({
+    x: rng(),
+    y: rng(),
+    angle: rng(),
+    length: 0.08 + rng() * 0.22,
+    speed: 0.4 + rng() * 1.6,
+    hue: Math.floor(12 + rng() * 36),
+  }));
+  return { seed, count, radiant: rng(), meteors };
+}
+
+function paintMeteors(packet) {
+  const veil = elements.meteorVeil;
+  if (!veil) return;
+  const on = Boolean(elements.meteors && elements.meteors.checked && packet);
+  veil.hidden = !on;
+  if (!on) {
+    veil.innerHTML = "";
+    return;
+  }
+  const radiant = Number(packet.radiant || 0.25) * 36 - 18;
+  const streaks = (packet.meteors || [])
+    .map((rock, index) => {
+      const x = Number(rock.x || 0) * 100;
+      const y = Number(rock.y || 0) * 100;
+      const length = 5 + Number(rock.length || 0.12) * 16;
+      const angle = radiant + (Number(rock.angle || 0) - 0.5) * 28;
+      const hue = 14 + Number(rock.hue || 0);
+      const duration = (2.6 / Math.max(0.4, Number(rock.speed || 1))).toFixed(2);
+      const delay = (index * 0.17).toFixed(2);
+      return `<line x1="${x.toFixed(2)}" y1="${y.toFixed(2)}" x2="${(x + length).toFixed(2)}" y2="${(y + length * 0.35).toFixed(2)}" stroke="hsl(${hue} 92% 68%)" stroke-width="0.45" stroke-linecap="round" transform="rotate(${angle.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)})" style="animation-duration:${duration}s;animation-delay:${delay}s"/>`;
+    })
+    .join("");
+  veil.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${streaks}</svg>`;
+}
+
+function localAurora(seed) {
+  const rng = mulberry32(fnv1a(`aurora:${seed}`));
+  const bands = 5;
+  const curtains = Array.from({ length: bands }, () => ({
+    y: 0.08 + rng() * 0.7,
+    height: 0.06 + rng() * 0.16,
+    hue: Math.floor(120 + rng() * 80),
+    alpha: 0.25 + rng() * 0.5,
+    drift: 0.4 + rng() * 1.4,
+  }));
+  return { seed, bands, glow: 0.2 + rng() * 0.6, curtains };
+}
+
+function paintAurora(packet) {
+  const veil = elements.auroraVeil;
+  if (!veil) return;
+  const on = Boolean(elements.aurora && elements.aurora.checked && packet);
+  veil.hidden = !on;
+  if (!on) {
+    veil.innerHTML = "";
+    return;
+  }
+  veil.style.setProperty("--aurora-glow", String(packet.glow || 0.4));
+  const bands = (packet.curtains || [])
+    .map((band) => {
+      const y = Number(band.y || 0.3) * 100;
+      const height = Math.max(4, Number(band.height || 0.1) * 100);
+      const hue = Number(band.hue || 140);
+      const alpha = Math.max(0.15, Math.min(0.85, Number(band.alpha || 0.4))).toFixed(2);
+      return `<rect x="0" y="${y.toFixed(2)}" width="100" height="${height.toFixed(2)}" rx="6" fill="hsl(${hue} 78% 64% / ${alpha})"/>`;
+    })
+    .join("");
+  veil.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${bands}</svg>`;
+}
+
+function localRings(seed) {
+  const rng = mulberry32(fnv1a(`rings:${seed}`));
+  const count = 3;
+  const rings = Array.from({ length: count }, (_, index) => ({
+    radius: 0.18 + index * 0.07 + rng() * 0.03,
+    width: 0.006 + rng() * 0.018,
+    tilt: rng(),
+    hue: Math.floor(18 + rng() * 36),
+    gap: 0.01 + rng() * 0.05,
+  }));
+  return { seed, count, spin: rng(), rings };
+}
+
+function paintRings(packet) {
+  const veil = elements.ringVeil;
+  if (!veil) return;
+  const on = Boolean(elements.rings && elements.rings.checked && packet);
+  veil.hidden = !on;
+  if (!on) {
+    veil.innerHTML = "";
+    return;
+  }
+  const spin = Number(packet.spin || 0) * 40;
+  const ellipses = (packet.rings || [])
+    .map((ring) => {
+      const rx = 18 + Number(ring.radius || 0.3) * 30;
+      const ry = rx * (0.28 + Number(ring.tilt || 0.5) * 0.55);
+      const stroke = Math.max(0.35, Number(ring.width || 0.01) * 90);
+      const hue = 22 + Number(ring.hue || 0);
+      const gap = Number(ring.gap || 0.02) * 40;
+      return `<ellipse cx="50" cy="50" rx="${rx.toFixed(2)}" ry="${ry.toFixed(2)}" fill="none" stroke="hsl(${hue} 90% 64%)" stroke-width="${stroke.toFixed(2)}" stroke-dasharray="${(8 + gap).toFixed(2)} ${(4 + gap).toFixed(2)}" transform="rotate(${spin.toFixed(2)} 50 50)"/>`;
+    })
+    .join("");
+  veil.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true">${ellipses}</svg>`;
+}
+
+function localEclipse(seed) {
+  const rng = mulberry32(fnv1a(`eclipse:${seed}`));
+  return {
+    seed,
+    phase: 0.2 + rng() * 0.6,
+    umbra: 0.07 + rng() * 0.05,
+    corona: Array.from({ length: 12 }, () => ({
+      angle: rng(),
+      length: 0.18 + rng() * 0.55,
+      width: 0.012 + rng() * 0.035,
+      hue: Math.floor(rng() * 40),
+    })),
+  };
+}
+
+function paintEclipse(packet) {
+  const veil = elements.eclipseVeil;
+  if (!veil) return;
+  const on = Boolean(elements.eclipse && elements.eclipse.checked && packet);
+  veil.hidden = !on;
+  if (!on) {
+    veil.innerHTML = "";
+    return;
+  }
+  veil.style.setProperty("--eclipse-phase", String(packet.phase || 0.4));
+  const rays = (packet.corona || [])
+    .map((ray) => {
+      const angle = Number(ray.angle || 0) * 360;
+      const length = 50 - Number(ray.length || 0.3) * 46;
+      const width = Math.max(0.4, Number(ray.width || 0.02) * 70);
+      const hue = 18 + Number(ray.hue || 0);
+      return `<line x1="50" y1="50" x2="50" y2="${length}" stroke="hsl(${hue} 92% 64%)" stroke-width="${width}" stroke-linecap="round" transform="rotate(${angle} 50 50)"/>`;
+    })
+    .join("");
+  const umbra = (Number(packet.umbra || 0.08) * 78).toFixed(2);
+  veil.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true">${rays}<circle cx="50" cy="50" r="${umbra}" fill="#120804"/></svg>`;
+}
+
 function localOrbit(seed) {
   const rng = mulberry32(fnv1a(`orbit:${seed}`));
   const palette = PALETTES[fnv1a(`${seed}:orbit`) % PALETTES.length].colors;
@@ -548,19 +704,35 @@ async function loadMission() {
   const config = currentConfig();
   try {
     if (state.live) {
-      const [mission, sky, orbit] = await Promise.all([
+      const [mission, sky, orbit, eclipse, meteors, aurora, rings] = await Promise.all([
         fetchJson(apiUrl("/api/mission", config)),
         fetchJson(apiUrl("/api/sky", { seed: config.seed, layers: 4 })).catch(() => localSky(config.seed)),
         fetchJson(apiUrl("/api/orbit", { seed: config.seed, planets: 5 })).catch(() => localOrbit(config.seed)),
+        fetchJson(apiUrl("/api/eclipse", { seed: config.seed, rays: 12 })).catch(() => localEclipse(config.seed)),
+        fetchJson(apiUrl("/api/meteors", { seed: config.seed, count: 16 })).catch(() => localMeteors(config.seed)),
+        fetchJson(apiUrl("/api/aurora", { seed: config.seed, bands: 5 })).catch(() => localAurora(config.seed)),
+        fetchJson(apiUrl("/api/rings", { seed: config.seed, count: 3 })).catch(() => localRings(config.seed)),
       ]);
       state.mission = mission;
       state.sky = sky;
       state.orbit = orbit;
+      state.eclipse = eclipse;
+      state.meteors = meteors;
+      state.aurora = aurora;
+      state.rings = rings;
     } else {
       state.mission = localMission(config);
       state.sky = localSky(config.seed);
       state.orbit = localOrbit(config.seed);
+      state.eclipse = localEclipse(config.seed);
+      state.meteors = localMeteors(config.seed);
+      state.aurora = localAurora(config.seed);
+      state.rings = localRings(config.seed);
     }
+    paintEclipse(state.eclipse);
+    paintMeteors(state.meteors);
+    paintAurora(state.aurora);
+    paintRings(state.rings);
     renderMission();
     syncUrl();
   } catch (error) {
@@ -569,6 +741,14 @@ async function loadMission() {
     state.mission = localMission(config);
     state.sky = localSky(config.seed);
     state.orbit = localOrbit(config.seed);
+    state.eclipse = localEclipse(config.seed);
+    state.meteors = localMeteors(config.seed);
+    state.aurora = localAurora(config.seed);
+    state.rings = localRings(config.seed);
+    paintEclipse(state.eclipse);
+    paintMeteors(state.meteors);
+    paintAurora(state.aurora);
+    paintRings(state.rings);
     renderMission();
     console.error(error);
   } finally {
@@ -1439,6 +1619,18 @@ function bindEvents() {
   elements.orbits.addEventListener("change", () => {
     if (rendererApi) rendererApi.sync();
   });
+  if (elements.eclipse) {
+    elements.eclipse.addEventListener("change", () => paintEclipse(state.eclipse));
+  }
+  if (elements.meteors) {
+    elements.meteors.addEventListener("change", () => paintMeteors(state.meteors));
+  }
+  if (elements.aurora) {
+    elements.aurora.addEventListener("change", () => paintAurora(state.aurora));
+  }
+  if (elements.rings) {
+    elements.rings.addEventListener("change", () => paintRings(state.rings));
+  }
   elements.saveSnapshot.addEventListener("click", saveCurrentSnapshot);
   elements.helpButton.addEventListener("click", () => toggleHelp(true));
   elements.closeHelp.addEventListener("click", () => toggleHelp(false));

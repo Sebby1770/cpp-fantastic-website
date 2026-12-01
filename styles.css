@@ -510,6 +510,86 @@ input[type="range"] {
   touch-action: none;
 }
 
+.eclipse-veil {
+  position: absolute;
+  inset: 14%;
+  z-index: 2;
+  pointer-events: none;
+  opacity: calc(0.42 + var(--eclipse-phase, 0.4) * 0.4);
+  mix-blend-mode: screen;
+  filter: drop-shadow(0 0 22px rgba(255, 150, 48, 0.55));
+}
+.eclipse-veil[hidden] { display: none; }
+.eclipse-veil svg { width: 100%; height: 100%; overflow: visible; }
+
+.meteor-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  overflow: hidden;
+  mix-blend-mode: screen;
+}
+.meteor-veil[hidden] { display: none; }
+.meteor-veil svg {
+  width: 140%;
+  height: 140%;
+  margin: -20% 0 0 -20%;
+  overflow: visible;
+  animation: meteor-drift 4.2s linear infinite;
+}
+.meteor-veil line {
+  animation: meteor-fade 2.4s ease-in-out infinite;
+}
+@keyframes meteor-drift {
+  from { transform: translate3d(0, -4%, 0); }
+  to { transform: translate3d(-3%, 10%, 0); }
+}
+@keyframes meteor-fade {
+  0%, 100% { opacity: 0.15; }
+  45% { opacity: 1; }
+}
+
+.aurora-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+  mix-blend-mode: screen;
+  opacity: calc(0.35 + var(--aurora-glow, 0.4) * 0.45);
+}
+.aurora-veil[hidden] { display: none; }
+.aurora-veil svg {
+  width: 120%;
+  height: 100%;
+  margin-left: -10%;
+  animation: aurora-sway 8s ease-in-out infinite alternate;
+}
+@keyframes aurora-sway {
+  from { transform: translateX(-3%); }
+  to { transform: translateX(3%); }
+}
+
+.ring-veil {
+  position: absolute;
+  inset: 12%;
+  z-index: 4;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+.ring-veil[hidden] { display: none; }
+.ring-veil svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform-origin: 50% 50%;
+  animation: ring-spin 28s linear infinite;
+}
+@keyframes ring-spin {
+  to { transform: rotate(360deg); }
+}
+
 .hud-frame {
   pointer-events: none;
   position: absolute;
@@ -908,7 +988,11 @@ kbd {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .spark-field {
+  .spark-field,
+  .meteor-veil svg,
+  .meteor-veil line,
+  .aurora-veil svg,
+  .ring-veil svg {
     animation: none;
   }
 
