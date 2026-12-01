@@ -652,6 +652,32 @@ inline std::string build_rings_json(const std::map<std::string, std::string>& qu
     return root.done().str();
 }
 
+inline std::string build_beacons_json(const std::map<std::string, std::string>& query) {
+    const std::string seed_text = string_param(query, "seed", "sebby");
+    const int count = int_param(query, "count", 5, 3, 16);
+    std::mt19937 rng(stable_seed("beacons:" + seed_text + ":" + std::to_string(count)));
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    const std::vector<std::string> names = {"Cinder", "Quench", "Ember", "Slag", "Kiln", "Flare"};
+
+    Json::Arr beacons;
+    for (int i = 0; i < count; ++i) {
+        Json::Obj beacon;
+        beacon.kv("x", 0.08 + unit(rng) * 0.84);
+        beacon.kv("y", 0.08 + unit(rng) * 0.84);
+        beacon.kv("mag", 0.35 + unit(rng) * 0.65);
+        beacon.kv("hue", static_cast<int>(16.0 + unit(rng) * 40.0));
+        beacon.kv("label", names[static_cast<std::size_t>(i) % names.size()] + std::to_string(i + 1));
+        beacons.push(beacon.done());
+    }
+
+    Json::Obj root;
+    root.kv("seed", seed_text);
+    root.kv("count", count);
+    root.kv("pulse", 0.4 + unit(rng) * 1.2);
+    root.kv("beacons", beacons.done());
+    return root.done().str();
+}
+
 inline std::string build_catalog_json() {
     Json::Arr modes;
     for (const auto& preset : presets()) {
@@ -684,7 +710,8 @@ inline std::string build_version_json() {
     Json::Arr endpoints;
     for (const char* path : {"/api/health", "/api/version", "/api/presets", "/api/mission",
                              "/api/share", "/api/sky", "/api/orbit", "/api/constellation",
-                             "/api/eclipse", "/api/meteors", "/api/aurora", "/api/rings", "/api/catalog",
+                             "/api/eclipse", "/api/meteors", "/api/aurora", "/api/rings", "/api/beacons",
+                             "/api/catalog",
                              "/api/metrics",
                              "/api/stream",
                              "/api/echo"}) {

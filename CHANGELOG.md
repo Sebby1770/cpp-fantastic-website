@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.5.0] - 2026-12-01
+
+### Added
+
+- `GET /api/beacons` returns a deterministic field: `pulse` plus `count` lights (3–16, default 5). Each light has `x`, `y`, `mag`, `hue`, and `label`.
+- The observatory draws those lights over the well. The Beacons toggle shows or hides them. GitHub Pages uses the same shape from the in-browser generator. Reduced motion holds the lights steady.
+
+### Changed
+
+- Version **4.5.0** in the server, CMake project, and the page title.
+
 ## [4.4.0] - 2026-12-01
 
 ### Added

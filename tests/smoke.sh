@@ -55,7 +55,7 @@ check() {
 }
 
 check "$BASE/" "AsterForge"
-check "$BASE/api/health" '"version":"4.4.0"'
+check "$BASE/api/health" '"version":"4.5.0"'
 check "$BASE/api/version" '"/api/stream"'
 check "$BASE/api/presets" '"presets"'
 check "$BASE/api/presets" '"pulse"'
@@ -74,6 +74,8 @@ check "$BASE/api/aurora?seed=smoke&bands=4" '"curtains"'
 check "$BASE/api/version" '"/api/aurora"'
 check "$BASE/api/rings?seed=smoke&count=3" '"rings"'
 check "$BASE/api/version" '"/api/rings"'
+check "$BASE/api/beacons?seed=smoke&count=4" '"beacons"'
+check "$BASE/api/version" '"/api/beacons"'
 check "$BASE/api/catalog" '"palettes"'
 check "$BASE/api/metrics" '"latency_ms"'
 

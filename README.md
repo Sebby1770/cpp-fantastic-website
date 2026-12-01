@@ -1,4 +1,4 @@
-# AsterForge Cinderwell 4.4
+# AsterForge Cinderwell 4.5
 
 AsterForge is a live C++17 foundry served by a native POSIX HTTP server. Zero third-party C++ libraries. The backend forges seeded mission packets, sky layers, orbital systems, and telemetry; the browser renders a molten WebGL well you can orbit or dive into.
 
@@ -37,7 +37,7 @@ Open `http://localhost:8080`.
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET/HEAD | `/api/health` | `status`, `service`, `language`, `version` `4.4.0`, `uptime_seconds`, `request_count` |
+| GET/HEAD | `/api/health` | `status`, `service`, `language`, `version` `4.5.0`, `uptime_seconds`, `request_count` |
 | GET/HEAD | `/api/version` | Version plus endpoint list |
 | GET/HEAD | `/api/presets` | Six named missions |
 | GET/HEAD | `/api/mission` | Query: `seed`, `mode`, `intensity`, `tempo`, `density` |
@@ -49,6 +49,7 @@ Open `http://localhost:8080`.
 | GET/HEAD | `/api/meteors` | Seeded shower (`seed`, `count` 4–48): radiant plus streaks |
 | GET/HEAD | `/api/aurora` | Seeded curtain (`seed`, `bands` 3–12): glow plus bands |
 | GET/HEAD | `/api/rings` | Seeded rings (`seed`, `count` 2–8): spin plus ellipses |
+| GET/HEAD | `/api/beacons` | Seeded lights (`seed`, `count` 3–16): pulse plus labels |
 | GET/HEAD | `/api/catalog` | Palettes and modes |
 | GET/HEAD | `/api/metrics` | Totals, `by_path`, latency p50/p99, status classes |
 | GET | `/api/stream` | `text/event-stream`, `event: telemetry` |
@@ -68,6 +69,7 @@ Static files use `Cache-Control: public, max-age=300`, ETag / Last-Modified (`30
 - Meteor streaks from `/api/meteors`, with the same in-browser fallback when the API is absent
 - Aurora curtain from `/api/aurora`, with the same in-browser fallback
 - Rings from `/api/rings`, with the same in-browser fallback
+- Beacon lights from `/api/beacons`, with the same in-browser fallback
 - Click a node for intel; snapshots, copy JSON, copy link, PNG from `renderer.domElement.toDataURL`
 - Keys: `?` help, `g` generate, `r` randomize, `1–6` modes
 - `prefers-reduced-motion` freezes orbits

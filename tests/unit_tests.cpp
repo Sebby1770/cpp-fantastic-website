@@ -144,12 +144,18 @@ int main() {
     CHECK(rings.find("\"spin\"") != std::string::npos);
     CHECK(rings.find("\"tilt\"") != std::string::npos);
     CHECK(rings == aster::build_rings_json({{"seed", "smoke"}, {"count", "3"}}));
+    const std::string beacons = aster::build_beacons_json({{"seed", "smoke"}, {"count", "4"}});
+    CHECK(beacons.find("\"beacons\"") != std::string::npos);
+    CHECK(beacons.find("\"pulse\"") != std::string::npos);
+    CHECK(beacons.find("\"label\"") != std::string::npos);
+    CHECK(beacons == aster::build_beacons_json({{"seed", "smoke"}, {"count", "4"}}));
     const std::string version = aster::build_version_json();
     CHECK(version.find("\"/api/eclipse\"") != std::string::npos);
     CHECK(version.find("\"/api/meteors\"") != std::string::npos);
     CHECK(version.find("\"/api/aurora\"") != std::string::npos);
     CHECK(version.find("\"/api/rings\"") != std::string::npos);
-    CHECK(version.find("4.4.0") != std::string::npos);
+    CHECK(version.find("\"/api/beacons\"") != std::string::npos);
+    CHECK(version.find("4.5.0") != std::string::npos);
 
     if (g_failed != 0) {
         std::cerr << g_failed << " failed, " << g_passed << " passed\n";

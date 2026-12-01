@@ -362,6 +362,9 @@ private:
             if (request.path == "/api/rings") {
                 return json_ok(build_rings_json(request.query));
             }
+            if (request.path == "/api/beacons") {
+                return json_ok(build_beacons_json(request.query));
+            }
             if (request.path == "/api/catalog") {
                 return json_ok(build_catalog_json());
             }
