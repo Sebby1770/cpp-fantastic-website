@@ -26,7 +26,7 @@ jobs:
           - { name: "Linux, GCC", os: ubuntu-latest, cxx: g++ }
           - { name: "Linux, Clang", os: ubuntu-latest, cxx: clang++ }
           - { name: "Linux on ARM, GCC", os: ubuntu-24.04-arm, cxx: g++ }
-          - { name: "macOS", os: macos-latest, cxx: clang++ }
+          - { name: "macOS on Intel", os: macos-15-intel, cxx: clang++ } # GitHub is often out of ARM Macs
           - { name: "Memory and undefined behaviour", os: ubuntu-latest, cxx: clang++, sanitize: "address,undefined" }
           - { name: "Data races", os: ubuntu-latest, cxx: clang++, sanitize: thread }
     steps:
