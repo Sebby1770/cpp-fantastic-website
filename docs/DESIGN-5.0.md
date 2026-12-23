@@ -11,7 +11,7 @@ Measured on 4.5 before any change:
 | Two slow connections freeze a two-thread server. | One byte per second on two sockets: a healthy client got nothing for 6 s. |
 | Unique 404 paths grow the metrics map forever. | 300 random paths, 302 `by_path` keys. |
 | A long accented seed produces invalid UTF-8 in JSON. | Seeds were cut at 64 bytes, mid-character. |
-| CI has been red on `main` since 4.4 while Pages kept deploying. | Newer curl folds `%2e%2e` before sending, so the traversal check never reached the server. |
+| CI has been red on `main` since 4.4 while Pages kept deploying. | The smoke test expected 400 for a path traversal and got 404, most likely because newer curl folds `%2e%2e` before sending. |
 | Tablets see no scene at all; phones scroll past every control first. | The 881-1200 px layout stretches the info panel over the stage. |
 
 ## Goal
@@ -40,7 +40,7 @@ same bytes everywhere. Everything else follows from that.
 4. **Shared well.** The server runs the same simulation and sends only inputs over WebSocket. Each browser replays
    them and compares state hashes.
 5. **Page.** WebGL2 renderer with no CDN and no framework. Sky, aurora, eclipse, rings, meteors and beacons live in
-   the 3D scene instead of as SVG layers on top. Works offline.
+   the 3D scene instead of as SVG layers on top. Nothing is fetched from another site.
 
 ## Compatibility
 
