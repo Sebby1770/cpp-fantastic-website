@@ -8,6 +8,15 @@ export const root = fileURLToPath(new URL("..", import.meta.url));
 export const binary = process.env.ASTER_SERVER || `${root}build/cpp_fantastic_website`;
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
+// Waits for something to become true, however slow the machine. `what` may be a function, asked only on failure.
+export async function until(check, what, ms = 30000) {
+  const end = performance.now() + ms;
+  while (!check()) {
+    if (performance.now() > end) throw new Error(`gave up waiting: ${typeof what === "function" ? what() : what}`);
+    await sleep(10);
+  }
+}
+
 // Resolves once the server prints its address. `stop()` ends it and returns { code, ms, output }.
 export async function serve(...args) {
   const child = spawn(binary, ["--port", "0", "--rate-limit", "0", "--public", `${root}public`, ...args.map(String)]);

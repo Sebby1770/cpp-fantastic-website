@@ -1,6 +1,6 @@
 // The page: turns the address bar, the controls and the pointer into one molten world.
 import { loadEngine } from "./engine.js";
-import { LiveWell } from "./live.js";
+import { LiveWell, OTHER_ENGINE } from "./live.js";
 
 const $ = (id) => document.getElementById(id);
 const TICK = 1000 / 60;
@@ -296,15 +296,15 @@ function join() {
   engine.start(world, innerWidth < 700 ? 5000 : 9000);
   letGo();
   paused = false;
+  let entered = false;
   live = new LiveWell(engine, url, {
-    open() { $("liveState").textContent = "You are in."; wake = Infinity; clock(); window.history.replaceState(null, "", link()); $("link").value = link(); },
-    people(list) { $("tag").dataset.people = list.length; company(list.length); },
+    open() { entered = true; $("liveState").textContent = "You are in."; wake = Infinity; clock(); window.history.replaceState(null, "", link()); $("link").value = link(); },
+    people(list) { company(list.length); },
     proof() { company(live.people.length); },
     close(code) {
       if (!live) return;
-      const entered = live.slot >= 0 || live.checked > 0;
       live = null;
-      over(code === 1013 ? "That well is full. Eight people fit in one." : code === 1001 ? "The server is shutting down. The well is yours alone now." : entered ? "The connection dropped. The well is yours alone now." : "The shared well did not answer. Try again in a moment.");
+      over(code === 1013 ? "That well is full. Eight people fit in one." : code === 1001 ? "The server is shutting down. The well is yours alone now." : code === OTHER_ENGINE ? "The server runs a newer engine than this page. Reload the page to join." : entered ? "The connection dropped. The well is yours alone now." : "The shared well did not answer. Try again in a moment.");
     },
   });
   $("liveState").textContent = "Joining.";
@@ -327,6 +327,7 @@ function leave(reason) {
 }
 
 function over(reason) {
+  for (let slot = 0; slot < 8; slot += 1) engine.grab(slot, -1); // nobody else is here to let go
   wake = performance.now() + 2500;
   $("live").textContent = "Join the shared well";
   $("liveState").textContent = reason;

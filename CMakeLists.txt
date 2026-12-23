@@ -40,9 +40,10 @@ enable_testing()
 add_test(NAME unit COMMAND aster_unit_tests)
 find_program(NODE_EXECUTABLE node)
 if(NODE_EXECUTABLE)
-  foreach(suite IN ITEMS parity codec server well)
-    add_test(NAME ${suite} COMMAND ${NODE_EXECUTABLE} --test --test-force-exit --test-timeout=60000 ${CMAKE_SOURCE_DIR}/tests/${suite}.test.mjs)
-    set_tests_properties(${suite} PROPERTIES TIMEOUT 120 ENVIRONMENT
+  foreach(suite IN ITEMS parity codec server well browser)
+    add_test(NAME ${suite} COMMAND ${NODE_EXECUTABLE} --test --test-force-exit --test-timeout=240000 ${CMAKE_SOURCE_DIR}/tests/${suite}.test.mjs)
+    set_tests_properties(${suite} PROPERTIES TIMEOUT 300 ENVIRONMENT
       "ASTER_SERVER=$<TARGET_FILE:cpp_fantastic_website>;ASTER_PROBE=$<TARGET_FILE:engine_probe>;ASTER_CODEC_PROBE=$<TARGET_FILE:codec_probe>")
   endforeach()
+  set_tests_properties(browser PROPERTIES RUN_SERIAL TRUE) # it draws with the processor, so give it all of it
 endif()

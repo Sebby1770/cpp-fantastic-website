@@ -6,12 +6,14 @@ const PEOPLE = 3;
 const HASH = 4;
 const TICK_MS = 1000 / 60;
 const TOO_FAR = 600; // ticks behind, ten seconds: cheaper to ask for the world again than to replay it
+export const OTHER_ENGINE = 4001; // the close code for a server whose worlds do not fit this page's engine
 
 export class LiveWell {
   // `engine` must already be started on the same world. `on` may hold: open(slot), people(list), proof(ok, tick), close(code)
-  constructor(engine, url, on = {}) {
+  constructor(engine, url, on = {}, tooFar = TOO_FAR) {
     this.engine = engine;
     this.on = on;
+    this.tooFar = tooFar;
     this.slot = -1;
     this.people = [];
     this.batches = [];
@@ -32,6 +34,7 @@ export class LiveWell {
   read(view, bytes) {
     const kind = bytes[0];
     if (kind === WELCOME) {
+      if (bytes.length - 4 !== this.engine.state.length) return this.socket.close(OTHER_ENGINE);
       const fresh = !this.ready;
       this.engine.state.set(bytes.subarray(4)); // the whole world, as it stands
       this.slot = bytes[1];
@@ -48,7 +51,7 @@ export class LiveWell {
         inputs.push({ kind: bytes[at], slot: bytes[at + 1], body: view.getInt16(at + 2, true), x: view.getFloat32(at + 4, true), y: view.getFloat32(at + 8, true), z: view.getFloat32(at + 12, true) });
       }
       this.batches.push({ left: bytes[1], inputs });
-      if (this.batches.reduce((n, b) => n + b.left, 0) > TOO_FAR) { this.stale = true; this.batches.length = 0; this.proofs.clear(); }
+      if (this.batches.reduce((n, b) => n + b.left, 0) > this.tooFar) { this.stale = true; this.batches.length = 0; this.proofs.clear(); }
     } else if (kind === HASH) {
       this.proofs.set(view.getUint32(4, true), view.getBigUint64(8, true).toString(16).padStart(16, "0"));
     } else if (kind === PEOPLE) {

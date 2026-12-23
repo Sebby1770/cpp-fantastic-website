@@ -4,8 +4,8 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { after, before, describe, test } from "node:test";
 import { loadEngine } from "../public/engine.js";
-import { LiveWell } from "../public/live.js";
-import { get, open, parse, root, serve, sleep } from "./lib.mjs";
+import { LiveWell, OTHER_ENGINE } from "../public/live.js";
+import { get, open, root, serve, sleep, until } from "./lib.mjs";
 
 const wasm = readFileSync(process.env.ASTER_WASM || `${root}public/engine.wasm`);
 const hello = (extra = "", path = "/api/well") => `GET ${path} HTTP/1.1\r\nHost: test\r\nConnection: keep-alive, Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n${extra}\r\n`;
@@ -33,15 +33,15 @@ function frames(bytes) {
 const afterHello = (socket) => frames(socket.received.subarray(socket.received.indexOf("\r\n\r\n") + 4));
 
 // A page without a screen: joins, replays, and remembers every check.
-async function join(port, query) {
+async function join(port, query, tooFar) {
   const engine = await loadEngine(wasm);
   engine.start(query);
-  const page = { engine, proofs: [], people: [], code: null };
+  const page = { engine, proofs: [], people: [], code: null, opened: 0 };
   await new Promise((done, fail) => {
     page.live = new LiveWell(engine, `ws://127.0.0.1:${port}/api/well?${query}`, {
-      open: done, people: (list) => { page.people = list; }, proof: (ok, tick) => page.proofs.push({ ok, tick }),
+      open: () => { page.opened += 1; done(); }, people: (list) => { page.people = list; }, proof: (ok, tick) => page.proofs.push({ ok, tick }),
       close: (code) => { page.code = code; fail(new Error(`closed with ${code}`)); },
-    });
+    }, tooFar);
   }).catch((error) => { page.error = error; });
   page.timer = setInterval(() => page.live.advance(16.7, false), 16);
   page.timer.unref(); // a failed test must not keep the process alive
@@ -50,14 +50,14 @@ async function join(port, query) {
 }
 
 describe("the shared well", { concurrency: true }, () => {
-  let s;
-  before(async () => { s = await serve("--threads", 3, "--log-format", "json"); });
-  after(async () => { await s.stop(); });
+  let s, t; // two servers, because one holds only eight wells
+  before(async () => { [s, t] = await Promise.all([serve("--threads", 3, "--log-format", "json"), serve("--threads", 2)]); });
+  after(async () => { await Promise.all([s.stop(), t.stop()]); });
 
   test("shakes hands as RFC 6455 says", async () => {
     const socket = await open(s.port);
     socket.write(hello());
-    await sleep(100);
+    await until(() => socket.received.includes("\r\n\r\n"), "a handshake");
     const text = socket.received.toString("latin1");
     assert.match(text, /^HTTP\/1\.1 101 Switching Protocols\r\n/);
     assert.match(text, /\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK\+xOo=\r\n/);
@@ -84,7 +84,7 @@ describe("the shared well", { concurrency: true }, () => {
   ]) test(`answers ${what} with close ${code}`, async () => {
     const socket = await open(s.port);
     socket.write(Buffer.concat([Buffer.from(hello()), bytes])); // straight behind the handshake, in one packet
-    await Promise.race([socket.gone, sleep(8000)]); // a new room warms up first, which sanitizers make slow
+    await Promise.race([socket.gone, sleep(30000)]); // a new room warms up first, which sanitizers make slow
     const last = afterHello(socket).at(-1);
     assert.equal(last?.op, 8);
     assert.equal(last.body.readUInt16BE(0), code);
@@ -95,7 +95,7 @@ describe("the shared well", { concurrency: true }, () => {
     const socket = await open(s.port);
     socket.write(Buffer.concat([Buffer.from(hello("", "/api/well?seed=fragments")), frame(2, strike.subarray(0, 5), { fin: false }), frame(9, "still there?"), frame(0, strike.subarray(5, 9), { fin: false }), frame(0, strike.subarray(9))]));
     let got = [];
-    for (let i = 0; i < 400 && !got.some((f) => f.op === 2 && f.body[0] === 2); i += 1) { await sleep(20); got = afterHello(socket); }
+    await until(() => { got = afterHello(socket); return got.some((f) => f.op === 2 && f.body[0] === 2); }, "the first steps");
     assert.equal(got.find((f) => f.op === 10)?.body.toString(), "still there?");
     const struck = got.filter((f) => f.op === 2 && f.body[0] === 2 && f.body.readUInt16LE(2) > 0);
     assert.equal(struck.length, 1);
@@ -114,49 +114,75 @@ describe("the shared well", { concurrency: true }, () => {
       b.live.point(Math.cos(t), Math.sin(t));
     }, 40);
     poke.unref();
-    await sleep(1300);
+    await until(() => a.proofs.length > 0, "a first check");
     const c = await join(s.port, link);
-    await sleep(2300);
+    const pages = Object.entries({ first: a, second: b, late: c });
+    await until(() => pages.every(([, p]) => p.proofs.length >= 3) && a.engine.strikes > 20, () => `checks: ${pages.map(([n, p]) => `${n} ${p.proofs.length}`)}, strikes: ${a.engine.strikes}`);
     clearInterval(poke);
-    for (const [name, page, least] of [["first", a, 3], ["second", b, 3], ["late", c, 2]]) {
-      assert.ok(page.proofs.length >= least, `${name} checked ${page.proofs.length} times`);
+    for (const [name, page] of pages) {
       assert.deepEqual(page.proofs.filter((p) => !p.ok), [], `${name} drifted`);
       assert.deepEqual(page.people.map((p) => p.slot).sort(), [0, 1, 2]);
     }
-    assert.ok(a.engine.strikes > 20, `only ${a.engine.strikes} strikes arrived`);
     assert.equal(new Set([a.live.slot, b.live.slot, c.live.slot]).size, 3);
     assert.ok(a.people.some((p) => p.pointing));
     await Promise.all([a.leave(), b.leave()]);
-    await sleep(200);
-    assert.equal(c.people.length, 1);
+    await until(() => c.people.length === 1, () => `${c.people.length} people left`);
     await c.leave();
   });
 
   test("notices a world that has drifted and repairs it", async () => {
-    const page = await join(s.port, "seed=drift-test");
+    const page = await join(t.port, "seed=drift-test");
     page.engine.strike(0.1, 0.1, 1); // something the server never heard about
-    await sleep(2600);
+    await until(() => page.proofs.at(-1)?.ok, "a check that passes");
     assert.equal(page.proofs[0].ok, false);
     assert.equal(page.proofs.at(-1).ok, true);
     assert.equal(page.live.drifted, 1);
     await page.leave();
   });
 
+  test("a page that slept asks for the world again instead of replaying what it missed", async () => {
+    const page = await join(t.port, "seed=sleeper", 45);
+    clearInterval(page.timer); // the tab is in the background; packets keep coming
+    const before = page.engine.tick;
+    await until(() => page.live.stale, "enough missed ticks");
+    await sleep(500);
+    assert.deepEqual(page.live.batches, []);
+    let steps = 0;
+    const step = page.engine.step.bind(page.engine);
+    page.engine.step = (n, embers) => { steps += n; step(n, embers); };
+    page.timer = setInterval(() => page.live.advance(16.7, false), 16);
+    page.timer.unref();
+    page.proofs.length = 0;
+    await until(() => page.proofs.length > 0, "a check after waking");
+    assert.ok(page.engine.tick - before > steps + 60, `replayed ${steps} of ${page.engine.tick - before} ticks`);
+    assert.ok(page.proofs.every((p) => p.ok));
+    assert.deepEqual([page.live.drifted, page.opened], [0, 1]);
+    await page.leave();
+  });
+
+  test("turns away from a server whose worlds are another size", async () => {
+    const engine = await loadEngine(wasm);
+    engine.start("seed=mismatch");
+    const page = { engine: { state: engine.state.subarray(8) } };
+    const code = await new Promise((done) => { page.live = new LiveWell(page.engine, `ws://127.0.0.1:${t.port}/api/well?seed=mismatch`, { open: () => done("joined"), close: done }); });
+    assert.equal(code, OTHER_ENGINE);
+  });
+
   test("ignores numbers that are not numbers", async () => {
-    const page = await join(s.port, "seed=nan-test");
+    const page = await join(t.port, "seed=nan-test");
     for (const bad of [NaN, Infinity, -Infinity, 1e30]) { page.live.strike(bad, 0, 1); page.live.strike(0, 0, bad); page.live.grab(1, 0, bad, 0); page.live.point(bad, bad); }
     page.live.grab(9999, 0, 0, 0);
-    await sleep(1300);
-    assert.ok(page.proofs.length >= 1 && page.proofs.every((p) => p.ok));
+    await until(() => page.proofs.length >= 1, "a check");
+    assert.ok(page.proofs.every((p) => p.ok));
     assert.equal(page.engine.strikes, 0);
     assert.ok(page.engine.lava.every(Number.isFinite) || (page.engine.pack(), page.engine.lava.every(Number.isFinite)));
     await page.leave();
   });
 
   test("the same world written two ways is one room; another world is another", async () => {
-    const [a, b, c] = await Promise.all([join(s.port, "seed=caf%C3%A9&mode=ORBIT&intensity=68"), join(s.port, "mode=orbit&tempo=54&seed=café"), join(s.port, "seed=cafe")]);
-    await sleep(200);
-    assert.deepEqual([a.people.length, b.people.length, c.people.length], [2, 2, 1]);
+    const [a, b, c] = await Promise.all([join(t.port, "seed=caf%C3%A9&mode=ORBIT&intensity=68"), join(t.port, "mode=orbit&tempo=54&seed=café"), join(t.port, "seed=cafe")]);
+    const crowds = () => [a, b, c].map((p) => p.people.length).join();
+    await until(() => crowds() === "2,2,1", crowds);
     await Promise.all([a.leave(), b.leave(), c.leave()]);
   });
 });
@@ -177,8 +203,9 @@ describe("a full house", { concurrency: true }, () => {
     assert.deepEqual(metrics.wells, { rooms: 8, people: 15 });
     await Promise.all([...crowd, ...others].map((p) => p.leave()));
     clearInterval(ninth.timer); clearInterval(extra.timer);
-    await sleep(250);
-    assert.deepEqual(JSON.parse((await get(s.port, "/api/metrics")).body).wells, { rooms: 0, people: 0 });
+    let wells = {};
+    for (let i = 0; i < 300 && wells.rooms !== 0; i += 1) { await sleep(20); wells = JSON.parse((await get(s.port, "/api/metrics")).body).wells; }
+    assert.deepEqual(wells, { rooms: 0, people: 0 });
     const back = await join(s.port, "seed=crowd");
     assert.ok(!back.error);
     await back.leave();
@@ -189,7 +216,7 @@ describe("a full house", { concurrency: true }, () => {
     const s = await serve();
     const page = await join(s.port, "seed=bye");
     const { code, ms } = await s.stop();
-    await sleep(100);
+    await until(() => page.code !== null, "a goodbye");
     clearInterval(page.timer);
     assert.equal(code, 0);
     assert.ok(ms < 2500, `took ${ms} ms`);
