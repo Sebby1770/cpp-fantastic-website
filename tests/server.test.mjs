@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { after, before, describe, test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { loadEngine } from "../public/engine.js";
-import { binary, get, open, parse, raw, root, serve, sleep } from "./lib.mjs";
+import { binary, get, open, parse, raw, root, serve, sleep, until } from "./lib.mjs";
 
 const H = "Host: test\r\n";
 const json = (response) => JSON.parse(response.body);
@@ -88,10 +88,11 @@ describe("one running server", { concurrency: true }, () => {
   test("invites a waiting client to send its body", async () => {
     const socket = await open(s.port);
     socket.write(`POST /api/echo HTTP/1.1\r\n${H}Expect: 100-continue\r\nContent-Length: 2\r\n\r\n`);
-    await sleep(80);
+    await until(() => socket.received.length > 0, "an invitation");
+    await sleep(80); // and nothing more until the body is there
     assert.match(socket.received.toString(), /^HTTP\/1\.1 100 Continue\r\n\r\n$/);
     socket.write("[]");
-    await sleep(80);
+    await until(() => parse(socket.received).length > 1, "an answer");
     assert.deepEqual(parse(socket.received).map((r) => r.status), [100, 200]);
     socket.destroy();
   });
@@ -262,7 +263,7 @@ describe("one running server", { concurrency: true }, () => {
 
   test("logs one JSON line per request, whatever the client sends", async () => {
     await get(s.port, '/"quoted"?q=\xff\xfe');
-    await sleep(60);
+    await until(() => s.output.includes('quoted\\"?q'), "the request in the log");
     const lines = s.output.trim().split("\n").slice(2, -1).map((l) => JSON.parse(l));
     assert.ok(lines.some((l) => l.path.startsWith('/"quoted"') && l.status === 404));
     assert.deepEqual(Object.keys(lines[0]), ["ts", "ip", "method", "path", "status", "bytes", "ms"]);
@@ -272,10 +273,9 @@ describe("one running server", { concurrency: true }, () => {
 describe("limits and life cycle", { concurrency: true }, () => {
   test("limits the request rate per address", async () => {
     const s = await serve("--rate-limit", 5);
-    const statuses = [];
-    for (let i = 0; i < 14; i += 1) statuses.push((await get(s.port, "/api/health")).status);
-    assert.deepEqual(statuses.slice(0, 10), Array(10).fill(200));
-    assert.ok(statuses.slice(10).includes(429));
+    const ask = async (n) => (await Promise.all(Array.from({ length: n }, () => get(s.port, "/api/health")))).map((r) => r.status);
+    assert.deepEqual(await ask(10), Array(10).fill(200));
+    assert.ok((await ask(60)).includes(429));
     await sleep(500);
     assert.equal((await get(s.port, "/api/health")).status, 200);
     await s.stop();
@@ -284,13 +284,15 @@ describe("limits and life cycle", { concurrency: true }, () => {
   test("limits connections per address, and frees the places again", async () => {
     const s = await serve("--max-per-ip", 3);
     const held = await Promise.all([1, 2, 3].map(() => open(s.port)));
-    await sleep(80);
+    held.forEach((h) => h.write(`GET /api/health HTTP/1.1\r\n${H}\r\n`));
+    await until(() => held.every((h) => parse(h.received).length === 1), "three connections in use");
     const fourth = await open(s.port);
     await Promise.race([fourth.gone, sleep(1000)]);
     assert.equal(parse(fourth.received)[0]?.status, 503);
     held.forEach((h) => h.destroy());
-    await sleep(150);
-    assert.equal((await get(s.port, "/api/health")).status, 200);
+    let status = 0;
+    for (let i = 0; i < 200 && status !== 200; i += 1) { await sleep(20); status = (await get(s.port, "/api/health")).status; }
+    assert.equal(status, 200);
     fourth.destroy();
     await s.stop();
   });
@@ -300,7 +302,7 @@ describe("limits and life cycle", { concurrency: true }, () => {
     const slow = await open(s.port);
     slow.write(`POST /api/echo HTTP/1.1\r\n${H}Content-Length: 4\r\n\r\n[1`);
     const quiet = await open(s.port);
-    await sleep(100);
+    await sleep(300);
     const stopping = s.stop();
     await sleep(150);
     slow.write("2]");

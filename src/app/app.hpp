@@ -39,10 +39,10 @@ public:
     }
 
     std::string event() override {
-        const Metrics::Summary s = metrics_.summary();
+        const Metrics::Reading now = metrics_.read();
         return "retry: 1000\nevent: telemetry\ndata: " + json_text([&](core::Json& j) {
-            j.obj().kv("requests", i64(s.requests)).kv("p99", s.p99).kv("2xx", i64(metrics_.status(2))).kv("4xx", i64(metrics_.status(4)))
-                .kv("5xx", i64(metrics_.status(5))).kv("uptime_seconds", uptime()).kv("wells", i64(wells_.rooms)).kv("people", i64(wells_.people)).end_obj();
+            j.obj().kv("requests", i64(now.requests())).kv("p99", now.percentile_ms(0.99)).kv("2xx", i64(now.status[2])).kv("4xx", i64(now.status[4]))
+                .kv("5xx", i64(now.status[5])).kv("uptime_seconds", uptime()).kv("wells", i64(wells_.rooms)).kv("people", i64(wells_.people)).end_obj();
         }) + "\n\n";
     }
 
@@ -137,7 +137,7 @@ private:
     std::string health() const {
         return json_text([&](core::Json& j) {
             j.obj().kv("status", "ok").kv("service", "AsterForge").kv("language", "C++17").kv("version", core::kVersion)
-                .kv("uptime_seconds", uptime()).kv("request_count", i64(metrics_.requests())).end_obj();
+                .kv("uptime_seconds", uptime()).kv("request_count", i64(metrics_.read().requests())).end_obj();
         });
     }
     static std::string version() {
@@ -167,35 +167,35 @@ private:
         });
     }
     std::string counters() const {
-        const Metrics::Summary s = metrics_.summary();
+        const Metrics::Reading now = metrics_.read();
         return json_text([&](core::Json& j) {
-            j.obj().key("totals").obj().kv("requests", i64(s.requests)).kv("bytes", i64(metrics_.bytes())).end_obj().key("by_path").obj();
+            j.obj().key("totals").obj().kv("requests", i64(now.requests())).kv("bytes", i64(now.bytes)).end_obj().key("by_path").obj();
             for (std::size_t i = 0; i < Metrics::kSlots; ++i) {
                 const std::string name = Metrics::name(i);
-                if (metrics_.path(i) > 0) j.kv(core::Str(name.data(), static_cast<core::u32>(name.size())), i64(metrics_.path(i)));
+                if (now.paths[i] > 0) j.kv(core::Str(name.data(), static_cast<core::u32>(name.size())), i64(now.paths[i]));
             }
-            j.end_obj().key("latency_ms").obj().kv("count", i64(s.requests)).kv("mean", s.mean).kv("max", s.max).kv("p50", s.p50).kv("p99", s.p99).end_obj();
-            j.key("status").obj().kv("2xx", i64(metrics_.status(2))).kv("3xx", i64(metrics_.status(3))).kv("4xx", i64(metrics_.status(4))).kv("5xx", i64(metrics_.status(5))).end_obj();
+            j.end_obj().key("latency_ms").obj().kv("count", i64(now.timed())).kv("mean", now.mean_ms()).kv("max", now.max_ms()).kv("p50", now.percentile_ms(0.5)).kv("p99", now.percentile_ms(0.99)).end_obj();
+            j.key("status").obj().kv("2xx", i64(now.status[2])).kv("3xx", i64(now.status[3])).kv("4xx", i64(now.status[4])).kv("5xx", i64(now.status[5])).end_obj();
             const net::Census& c = server_->census();
             j.key("connections").obj().kv("open", i64(c.total)).kv("streams", i64(c.streams)).kv("sockets", i64(c.sockets)).kv("turned_away", i64(c.turned_away)).end_obj();
             j.key("wells").obj().kv("rooms", i64(wells_.rooms)).kv("people", i64(wells_.people)).end_obj().end_obj();
         });
     }
     net::Response prometheus(const net::Request&) const {
+        const Metrics::Reading now = metrics_.read();
         std::string t = "# TYPE aster_requests_total counter\n";
         const auto line = [&](const std::string& name, std::uint64_t v) { t += name + " " + std::to_string(v) + "\n"; };
-        for (std::size_t i = 0; i < Metrics::kSlots; ++i) line("aster_requests_total{path=\"" + Metrics::name(i) + "\"}", metrics_.path(i));
+        for (std::size_t i = 0; i < Metrics::kSlots; ++i) line("aster_requests_total{path=\"" + Metrics::name(i) + "\"}", now.paths[i]);
         t += "# TYPE aster_responses_total counter\n";
-        for (std::size_t k = 1; k <= 5; ++k) line("aster_responses_total{class=\"" + std::to_string(k) + "xx\"}", metrics_.status(k));
+        for (std::size_t k = 1; k <= 5; ++k) line("aster_responses_total{class=\"" + std::to_string(k) + "xx\"}", now.status[k]);
         t += "# TYPE aster_response_bytes_total counter\n";
-        line("aster_response_bytes_total", metrics_.bytes());
+        line("aster_response_bytes_total", now.bytes);
         t += "# TYPE aster_request_seconds histogram\n";
-        const std::uint64_t all = metrics_.summary().requests;
         static constexpr std::pair<double, const char*> edges[] = {{16, "0.000016"}, {64, "0.000064"}, {256, "0.000256"}, {1024, "0.001024"}, {4096, "0.004096"}, {16384, "0.016384"}, {131072, "0.131072"}, {1048576, "1.048576"}};
-        for (const auto& e : edges) line(std::string("aster_request_seconds_bucket{le=\"") + e.second + "\"}", std::min(metrics_.faster_than(e.first), all));
-        line("aster_request_seconds_bucket{le=\"+Inf\"}", all);
-        t += "aster_request_seconds_sum " + std::to_string(metrics_.seconds()) + "\n";
-        line("aster_request_seconds_count", all);
+        for (const auto& e : edges) line(std::string("aster_request_seconds_bucket{le=\"") + e.second + "\"}", now.faster_than(e.first));
+        line("aster_request_seconds_bucket{le=\"+Inf\"}", now.timed());
+        t += "aster_request_seconds_sum " + std::to_string(static_cast<double>(now.total_us) / 1e6) + "\n";
+        line("aster_request_seconds_count", now.timed());
         const net::Census& c = server_->census();
         t += "# TYPE aster_open gauge\n";
         line("aster_open{what=\"connections\"}", c.total);

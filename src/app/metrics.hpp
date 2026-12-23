@@ -67,33 +67,41 @@ public:
         while (static_cast<std::uint64_t>(us) > worst && !worst_us_.compare_exchange_weak(worst, static_cast<std::uint64_t>(us))) {}
     }
 
-    struct Summary { std::uint64_t requests = 0; double mean = 0, max = 0, p50 = 0, p99 = 0; };
-    Summary summary() const {  // latencies in milliseconds; percentiles are good to within one bucket, about 9%
-        Summary s;
-        std::array<std::uint64_t, kBuckets> seen{};
-        for (std::size_t i = 0; i < kBuckets; ++i) s.requests += seen[i] = latency_[i];
-        if (s.requests == 0) return s;
-        const auto percentile = [&](double q) {
-            const auto rank = static_cast<std::uint64_t>(std::ceil(q * static_cast<double>(s.requests)));
+    // One reading of every counter. Totals come from the copy, so they add up even while requests keep landing.
+    struct Reading {
+        std::array<std::uint64_t, kSlots> paths{};
+        std::array<std::uint64_t, 6> status{};
+        std::array<std::uint64_t, kBuckets> latency{};
+        std::uint64_t bytes = 0, total_us = 0, worst_us = 0;
+
+        std::uint64_t requests() const { return sum(paths); }
+        std::uint64_t timed() const { return sum(latency); }
+        double max_ms() const { return static_cast<double>(worst_us) / 1000; }
+        double mean_ms() const { return timed() == 0 ? 0 : static_cast<double>(total_us) / static_cast<double>(timed()) / 1000; }
+        double percentile_ms(double q) const {  // good to within one bucket, about 9%
+            const auto rank = static_cast<std::uint64_t>(std::ceil(q * static_cast<double>(timed())));
             std::uint64_t below = 0;
-            for (std::size_t i = 0; i < kBuckets; ++i) if ((below += seen[i]) >= rank) return std::exp2((static_cast<double>(i) + 1) / 8) / 1000;
-            return 0.0;
-        };
-        s.mean = static_cast<double>(total_us_) / static_cast<double>(s.requests) / 1000;
-        s.max = static_cast<double>(worst_us_) / 1000;
-        s.p50 = std::min(percentile(0.5), s.max);
-        s.p99 = std::min(percentile(0.99), s.max);
-        return s;
-    }
-    std::uint64_t requests() const { std::uint64_t n = 0; for (const auto& p : paths_) n += p; return n; }
-    std::uint64_t path(std::size_t slot) const { return paths_[slot]; }
-    std::uint64_t status(std::size_t klass) const { return status_[klass]; }
-    std::uint64_t bytes() const { return bytes_; }
-    double seconds() const { return static_cast<double>(total_us_) / 1e6; }
-    std::uint64_t faster_than(double us) const {
-        std::uint64_t n = 0;
-        for (std::size_t i = 0; i < kBuckets && std::exp2((static_cast<double>(i) + 1) / 8) <= us * 1.0001; ++i) n += latency_[i];
-        return n;
+            for (std::size_t i = 0; i < kBuckets && rank > 0; ++i) if ((below += latency[i]) >= rank) return std::min(edge_us(i) / 1000, max_ms());
+            return 0;
+        }
+        std::uint64_t faster_than(double us) const {
+            std::uint64_t n = 0;
+            for (std::size_t i = 0; i < kBuckets && edge_us(i) <= us * 1.0001; ++i) n += latency[i];
+            return n;
+        }
+    private:
+        static double edge_us(std::size_t bucket) { return std::exp2((static_cast<double>(bucket) + 1) / 8); }
+        template <std::size_t N> static std::uint64_t sum(const std::array<std::uint64_t, N>& a) { std::uint64_t n = 0; for (const auto v : a) n += v; return n; }
+    };
+    Reading read() const {
+        Reading r;
+        for (std::size_t i = 0; i < kSlots; ++i) r.paths[i] = paths_[i];
+        for (std::size_t i = 0; i < r.status.size(); ++i) r.status[i] = status_[i];
+        for (std::size_t i = 0; i < kBuckets; ++i) r.latency[i] = latency_[i];
+        r.bytes = bytes_;
+        r.total_us = total_us_;
+        r.worst_us = worst_us_;
+        return r;
     }
 
 private:

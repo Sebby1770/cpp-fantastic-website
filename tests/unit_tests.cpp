@@ -82,11 +82,11 @@ void metrics_and_limits() {
     Metrics m;
     for (int i = 0; i < 99; ++i) m.record(Metrics::slot("/api/mission", false), 200, 10, 0.001);
     m.record(Metrics::slot("/nope", false), 404, 5, 0.5);
-    const Metrics::Summary s = m.summary();
-    CHECK(s.requests == 100 && m.requests() == 100);
-    CHECK(s.p50 > 0.9 && s.p50 < 1.15);
-    CHECK(s.p99 < 1.15 && s.max == 500);
-    CHECK(m.status(2) == 99 && m.status(4) == 1 && m.bytes() == 995);
+    const Metrics::Reading r = m.read();
+    CHECK(r.requests() == r.timed() && r.requests() == 100);
+    CHECK(r.percentile_ms(0.5) > 0.9 && r.percentile_ms(0.5) < 1.15);
+    CHECK(r.percentile_ms(0.99) < 1.15 && r.max_ms() == 500);
+    CHECK(r.status[2] == 99 && r.status[4] == 1 && r.bytes == 995);
     CHECK(Metrics::name(Metrics::slot("/api/mission", false)) == "/api/mission");
     CHECK(Metrics::slot("/x", false) == Metrics::slot("/y", false));
 
