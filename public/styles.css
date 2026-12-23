@@ -168,12 +168,15 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0 6px; border: 1px solid
   .bench .modes { grid-column: 1 / -1; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; }
   .bench .modes legend, .bench .seed > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .choices { min-width: max-content; }
-  .choices label { padding: 0 13px; }
+  .choices label { padding: 0 3px; font-size: .9375rem; } /* all six fit from 320 pixels up */
   .bench .clock { position: absolute; top: 12px; right: 16px; }
   .name { padding: calc(16px + env(safe-area-inset-top)) 18px 70px; }
   .name p { margin-top: 8px; font-size: 1rem; }
   [data-sheet] .name p { display: none; } /* a tall sheet leaves room for the name and the well */
   .sheet .checks { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+}
+@media (max-width: 999.98px) and (max-height: 640px) {
+  .name p:not(.hint) { display: none; } /* on a short phone the crystals need that space */
 }
 @media (max-width: 999.98px) and (min-width: 640px) {
   .sheet, .bench { inset-inline: 0; }

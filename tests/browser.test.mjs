@@ -113,7 +113,7 @@ describe("the page", { skip: chrome ? false : "no Chrome found; set CHROME to it
       await page.until("Math.abs(scene.shift[3] - scene.free.h) < 0.004 && Math.abs(scene.shift[2] - scene.free.w) < 0.004", "inside");
       const report = await page.inside(`(() => {
         const rim = Array.from({ length: 24 }, (_, i) => scene.project([Math.cos(i / 24 * 6.2832) * 1.05, 0.05, Math.sin(i / 24 * 6.2832) * 1.05]))
-        const covered = [...document.querySelectorAll('button, a, input[type=text], input[type=range]')].filter((n) => n.offsetParent && !n.closest('.modes')).filter((n) => {
+        const covered = [...document.querySelectorAll('button, a, input[type=text], input[type=range], .modes label')].filter((n) => n.offsetParent).filter((n) => {
           const r = n.getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
           return r.left < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5 || !top || !(n.contains(top) || top.contains(n))
         }).map((n) => n.id || n.textContent)
