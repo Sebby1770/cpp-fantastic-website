@@ -70,6 +70,7 @@ int main(int argc, char** argv) {
             if (std::find(std::begin(known), std::end(known), flag) == std::end(known)) throw Usage("Unknown option " + flag);
             if (++i >= argc) throw Usage(flag + " needs a value");
             const std::string value = argv[i];
+            if (value.empty()) throw Usage(flag + " needs a value");  // an unset variable in a script, and an empty host means every network
             const auto num = [&](std::uint64_t lo, std::uint64_t hi) { return number(flag, value, lo, hi); };
             if (flag == "--host") settings.host = value;
             else if (flag == "--port") settings.port = static_cast<int>(num(0, 65535));
@@ -85,7 +86,8 @@ int main(int argc, char** argv) {
             else throw Usage("--log-format is json or text");
         }
         if (options.public_dir.empty()) options.public_dir = find_public(argv[0]);
-        if (!aster::fs::exists(options.public_dir / "index.html")) throw Usage("There is no index.html in " + options.public_dir.string());
+        std::error_code ec;
+        if (!aster::fs::exists(options.public_dir / "index.html", ec)) throw Usage("There is no index.html in " + options.public_dir.string());
     } catch (const Usage& problem) {
         std::cerr << problem.what() << "\nTry --help.\n";
         return 2;

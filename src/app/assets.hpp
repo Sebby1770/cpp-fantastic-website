@@ -71,7 +71,7 @@ private:
             old = files_;
         }
         std::error_code ec;
-        for (fs::recursive_directory_iterator it(root_, ec), end; !ec && it != end; it.increment(ec)) {
+        for (fs::recursive_directory_iterator it(root_, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
             const std::string name = it->path().filename().string();
             struct stat info{};
             if (name.empty() || name[0] == '.' || ::lstat(it->path().c_str(), &info) != 0) {  // hidden files are not for serving

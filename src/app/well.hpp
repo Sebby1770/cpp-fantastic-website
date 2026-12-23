@@ -35,20 +35,20 @@ public:
     }
 
     // From any loop thread: leave a note and return at once.
-    void open(net::ConnId id, const std::string& query) { note({Note::open, id, query}); }
+    void open(net::ConnId id, const std::string& query) { note({Note::kOpened, id, query}); }
     void message(net::ConnId id, std::string_view data) {
         {
             const std::lock_guard<std::mutex> lock(mutex_);
             const unsigned waiting = ++waiting_[id];
-            if (waiting <= kMostWaiting) notes_.push_back({Note::message, id, std::string(data)});
+            if (waiting <= kMostWaiting) notes_.push_back({Note::kSaid, id, std::string(data)});
             if (waiting != kMostWaiting + 1) return;  // no need to wake anyone: the next beat reads it
         }
         line_.hang_up(id, 1008);
     }
-    void closed(net::ConnId id) { note({Note::closed, id, {}}); }
+    void closed(net::ConnId id) { note({Note::kLeft, id, {}}); }
 
 private:
-    struct Note { enum Kind : char { open, message, closed } kind; net::ConnId id; std::string data; };
+    struct Note { enum Kind : char { kOpened, kSaid, kLeft } kind; net::ConnId id; std::string data; };
     struct Input { std::uint8_t kind, slot; std::int16_t body; float x, y, z; };  // kind 1: strike (y is power), 2: grab
     static_assert(sizeof(Input) == 16, "Input goes over the wire as it is");
     struct Person { net::ConnId id; std::uint8_t slot, pointing; int strikes; float x, z; };
@@ -109,12 +109,12 @@ private:
     }
 
     void read(const Note& n) {
-        if (n.kind == Note::open) return welcome(n.id, n.data);
+        if (n.kind == Note::kOpened) return welcome(n.id, n.data);
         const auto at = where_.find(n.id);
         if (at == where_.end()) return;
         Room& room = *at->second;
         const auto who = std::find_if(room.people.begin(), room.people.end(), [&](const Person& p) { return p.id == n.id; });
-        if (n.kind == Note::closed) {
+        if (n.kind == Note::kLeft) {
             room.inputs.push_back({2, who->slot, -1, 0, 0, 0});  // let go of whatever they held
             room.people.erase(who);
             room.moved = true;

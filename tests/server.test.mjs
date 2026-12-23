@@ -314,23 +314,29 @@ describe("limits and life cycle", { concurrency: true }, () => {
     assert.equal(quiet.received.length, 0);
   });
 
-  test("notices a file edited twice in one second", async () => {
-    const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+  test("serves a folder as it is, and as it changes", async () => {
+    const { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
     const folder = mkdtempSync(`${(await import("node:os")).tmpdir()}/aster-files-`);
     writeFileSync(`${folder}/index.html`, "first");
+    writeFileSync(`${folder}/big.txt`, "a".repeat(600000));
+    mkdirSync(`${folder}/private`, { mode: 0 }); // one locked door must not close the house
     const s = await serve("--public", folder);
     assert.equal((await get(s.port, "/")).body.toString(), "first");
+    const big = await get(s.port, "/big.txt", { "Accept-Encoding": "gzip" });
+    assert.equal(big.headers["content-encoding"], undefined, "packing it would keep others waiting");
+    assert.equal(big.body.length, 600000);
     writeFileSync(`${folder}/index.html`, "again");
     let body = "";
     for (let i = 0; i < 100 && body !== "again"; i += 1) { await sleep(50); body = (await get(s.port, "/")).body.toString(); }
-    assert.equal(body, "again");
+    assert.equal(body, "again", "two edits in one second are two edits");
     await s.stop();
+    chmodSync(`${folder}/private`, 0o700);
     rmSync(folder, { recursive: true });
   });
 
   test("rejects bad options instead of guessing", async () => {
     const run = (...args) => new Promise((done) => { execFile(binary, args, { timeout: 5000 }, (error, stdout, stderr) => done({ code: error?.code ?? 0, stdout, stderr })); });
-    for (const args of [["--port", "80a"], ["--port", "70000"], ["--port", "-1"], ["--port"], ["--threads", "0"], ["--log-format", "xml"], ["--bogus"], ["--public", "/nonexistent"], ["--max-body", "1e3"]]) {
+    for (const args of [["--port", "80a"], ["--port", "70000"], ["--port", "-1"], ["--port"], ["--threads", "0"], ["--log-format", "xml"], ["--bogus"], ["--public", "/nonexistent"], ["--public", "a".repeat(300)], ["--host", ""], ["--max-body", "1e3"]]) {
       const { code, stderr } = await run(...args);
       assert.equal(code, 2, args.join(" "));
       assert.match(stderr, /Try --help/);
