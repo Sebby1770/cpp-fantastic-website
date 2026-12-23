@@ -300,8 +300,11 @@ inline std::string http_date(std::time_t when) {
     return buf;
 }
 
+enum class Upgrade : char { none, events, websocket };
+
 struct Response {
     int status = 200;
+    Upgrade upgrade = Upgrade::none;  // what the connection becomes once this has been sent
     std::string type;
     std::string body;
     std::vector<std::pair<std::string, std::string>> headers;
@@ -315,7 +318,7 @@ struct Response {
     std::string serialize(bool head, bool keep_alive) const {
         std::string out = "HTTP/1.1 " + std::to_string(status) + " " + status_text(status) + "\r\nDate: " + http_date(std::time(nullptr)) + "\r\n";
         if (!type.empty()) out += "Content-Type: " + type + "\r\n";
-        if (status >= 200 && status != 204 && status != 304) out += "Content-Length: " + std::to_string(body.size()) + "\r\n";
+        if (status >= 200 && status != 204 && status != 304 && upgrade != Upgrade::events) out += "Content-Length: " + std::to_string(body.size()) + "\r\n";
         for (const auto& h : headers) out += h.first + ": " + h.second + "\r\n";
         if (status != 101) out += keep_alive ? "Connection: keep-alive\r\n" : "Connection: close\r\n";
         out += "\r\n";
@@ -323,6 +326,14 @@ struct Response {
         return out;
     }
 };
+
+inline Response json_error(int status, const std::string& message) {  // `message` is ours, never the client's text
+    Response r;
+    r.status = status;
+    r.type = "application/json; charset=utf-8";
+    r.body = "{\"status\":" + std::to_string(status) + ",\"error\":\"" + status_text(status) + "\",\"message\":\"" + message + "\"}";
+    return r.with("Cache-Control", "no-store").with("X-Content-Type-Options", "nosniff").with("Access-Control-Allow-Origin", "*");
+}
 
 // "bytes=a-b", "bytes=a-" or "bytes=-n" against a body of `size`. Several ranges at once are ignored, as RFC 9110 allows.
 enum class Range { none, ok, unsatisfiable };

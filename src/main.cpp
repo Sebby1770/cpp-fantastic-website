@@ -1,95 +1,118 @@
-#include "server.hpp"
+#include "app/app.hpp"
 
 #include <csignal>
-#include <cstdlib>
-#include <exception>
 #include <iostream>
-#include <string>
-#include <thread>
 
 namespace {
 
-void handle_signal(int) { aster::request_stop(); }
+aster::net::Server* g_server = nullptr;
+void on_signal(int) { if (g_server != nullptr) g_server->stop(); }
 
-void print_help() {
-    std::cout
-        << "AsterForge Observatory 3.0\n"
-        << "Usage: cpp_fantastic_website [options]\n"
-        << "  --port N          Listen port (1024-65535, default 8080)\n"
-        << "  --threads N       Worker threads (2-32, default hardware concurrency)\n"
-        << "  --max-body N      Max POST body bytes (default 1048576)\n"
-        << "  --rate-limit N    Per-IP requests per second (0 disables, default 50)\n"
-        << "  --log-format F    json or text (default json)\n"
-        << "  --quiet           Suppress access log\n"
-        << "  --help            Show this help\n";
+constexpr const char* kHelp =
+    "AsterForge: a small C++ web server, and the molten well it serves\n\n"
+    "Usage: cpp_fantastic_website [options]\n"
+    "  --host ADDRESS        Address to listen on (default 127.0.0.1; use 0.0.0.0 to let other machines in)\n"
+    "  --port N              Port, 0 to 65535 (default 8080; 0 picks a free one and prints it)\n"
+    "  --threads N           Event loops, 1 to 64 (default: one per CPU, at most 8)\n"
+    "  --public DIR          Folder of page files (default: the nearest public/)\n"
+    "  --max-body N          Largest request body in bytes (default 1048576)\n"
+    "  --max-connections N   Most connections at once (default 4096)\n"
+    "  --max-per-ip N        Most connections from one address (default 1024)\n"
+    "  --rate-limit N        Requests a second from one address, with bursts of twice that (default 50; 0 turns it off)\n"
+    "  --request-timeout N   Seconds a request may take to arrive (default 10)\n"
+    "  --idle-timeout N      Seconds a quiet connection is kept (default 15)\n"
+    "  --log-format F        json or text (default json)\n"
+    "  --quiet               No access log and no banner\n"
+    "  --version             Print the version\n"
+    "  --help                Print this\n";
+
+struct Usage : std::runtime_error { using std::runtime_error::runtime_error; };
+
+std::uint64_t number(const std::string& flag, const std::string& text, std::uint64_t lo, std::uint64_t hi) {
+    std::uint64_t v = 0;
+    if (!aster::net::parse_u64(text, v) || v < lo || v > hi) {
+        throw Usage(flag + " needs a whole number from " + std::to_string(lo) + " to " + std::to_string(hi) + ", not \"" + text + "\"");
+    }
+    return v;
 }
 
-const char* require_value(int argc, char** argv, int& i, const std::string& flag) {
-    if (i + 1 >= argc) {
-        std::cerr << "Missing value for " << flag << "\n";
-        std::exit(2);
+aster::fs::path find_public(const char* program) {
+    std::error_code ec;
+    const aster::fs::path here = aster::fs::current_path(ec), exe = aster::fs::weakly_canonical(aster::fs::absolute(program, ec), ec).parent_path();
+    for (const auto& base : {here, exe}) {
+        for (const char* up : {".", "..", "../.."}) {
+            const auto candidate = (base / up / "public").lexically_normal();
+            if (aster::fs::exists(candidate / "index.html", ec)) return candidate;
+        }
     }
-    return argv[++i];
+    throw Usage("Could not find a public/ folder with an index.html. Point to one with --public DIR.");
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::signal(SIGINT, handle_signal);
-    std::signal(SIGTERM, handle_signal);
-    std::signal(SIGPIPE, SIG_IGN);
-
-    aster::ServerConfig cfg;
-    unsigned hardware = std::thread::hardware_concurrency();
-    if (hardware == 0) {
-        hardware = 4;
+    if (!aster::core::rounds_like_wasm()) {
+        std::cerr << "This build rounds differently from WebAssembly, so shared wells would drift apart.\nBuild it with CMake, or add -ffp-contract=off.\n";
+        return 1;
     }
-    cfg.threads = aster::clamp_int(static_cast<int>(hardware), 2, 32);
-
+    aster::net::Settings settings;
+    aster::Options options;
+    settings.loops = static_cast<int>(std::min(std::max(std::thread::hardware_concurrency(), 1u), 8u));
+    bool quiet = false;
     try {
         for (int i = 1; i < argc; ++i) {
-            const std::string arg = argv[i];
-            if (arg == "--help" || arg == "-h") {
-                print_help();
-                return 0;
-            }
-            if (arg == "--quiet") {
-                cfg.quiet = true;
-                continue;
-            }
-            if (arg == "--port") {
-                cfg.port = aster::clamp_int(std::stoi(require_value(argc, argv, i, arg)), 1024, 65535);
-            } else if (arg == "--threads") {
-                cfg.threads = aster::clamp_int(std::stoi(require_value(argc, argv, i, arg)), 2, 32);
-            } else if (arg == "--max-body") {
-                const long long value = std::stoll(require_value(argc, argv, i, arg));
-                cfg.max_body = static_cast<std::size_t>(std::max(1LL, value));
-            } else if (arg == "--rate-limit") {
-                cfg.rate_limit = std::max(0, std::stoi(require_value(argc, argv, i, arg)));
-            } else if (arg == "--log-format") {
-                cfg.log_format = aster::to_lower(require_value(argc, argv, i, arg));
-                if (cfg.log_format != "json" && cfg.log_format != "text") {
-                    std::cerr << "log-format must be json or text\n";
-                    return 2;
-                }
-            } else {
-                std::cerr << "Unknown flag: " << arg << "\n";
-                print_help();
-                return 2;
-            }
+            const std::string flag = argv[i];
+            if (flag == "--help" || flag == "-h") { std::cout << kHelp; return 0; }
+            if (flag == "--version") { std::cout << "AsterForge " << aster::view(aster::core::kVersion) << "\n"; return 0; }
+            if (flag == "--quiet") { quiet = true; continue; }
+            static constexpr const char* known[] = {"--host", "--port", "--threads", "--public", "--max-body", "--max-connections", "--max-per-ip",
+                                                    "--rate-limit", "--request-timeout", "--idle-timeout", "--log-format"};
+            if (std::find(std::begin(known), std::end(known), flag) == std::end(known)) throw Usage("Unknown option " + flag);
+            if (++i >= argc) throw Usage(flag + " needs a value");
+            const std::string value = argv[i];
+            const auto num = [&](std::uint64_t lo, std::uint64_t hi) { return number(flag, value, lo, hi); };
+            if (flag == "--host") settings.host = value;
+            else if (flag == "--port") settings.port = static_cast<int>(num(0, 65535));
+            else if (flag == "--threads") settings.loops = static_cast<int>(num(1, 64));
+            else if (flag == "--public") options.public_dir = value;
+            else if (flag == "--max-body") settings.limits.body = num(0, 1u << 30);
+            else if (flag == "--max-connections") settings.max_connections = num(1, 1000000);
+            else if (flag == "--max-per-ip") settings.max_per_ip = num(1, 1000000);
+            else if (flag == "--rate-limit") options.rate_limit = static_cast<int>(num(0, 1000000));
+            else if (flag == "--request-timeout") settings.request = std::chrono::seconds(num(1, 3600));
+            else if (flag == "--idle-timeout") settings.idle = std::chrono::seconds(num(1, 3600));
+            else if (value == "json" || value == "text") options.log = value == "json" ? aster::AccessLog::Format::json : aster::AccessLog::Format::text;
+            else throw Usage("--log-format is json or text");
         }
-    } catch (const std::exception& error) {
-        std::cerr << "Invalid argument: " << error.what() << "\n";
+        if (options.public_dir.empty()) options.public_dir = find_public(argv[0]);
+        if (!aster::fs::exists(options.public_dir / "index.html")) throw Usage("There is no index.html in " + options.public_dir.string());
+    } catch (const Usage& problem) {
+        std::cerr << problem.what() << "\nTry --help.\n";
         return 2;
     }
-
-    cfg.public_dir = aster::find_public_dir(argc > 0 ? argv[0] : nullptr);
+    if (quiet) options.log = aster::AccessLog::Format::off;
 
     try {
-        aster::Server server(std::move(cfg));
-        return server.run();
+        aster::App app(options);
+        aster::net::Server server(app, settings);
+        app.attach(server);
+        g_server = &server;
+        struct sigaction action{};
+        action.sa_handler = on_signal;
+        ::sigaction(SIGINT, &action, nullptr);
+        ::sigaction(SIGTERM, &action, nullptr);
+        std::signal(SIGPIPE, SIG_IGN);
+        if (!quiet) {
+            const bool v6 = settings.host.find(':') != std::string::npos;
+            std::cout << "AsterForge " << aster::view(aster::core::kVersion) << " on http://" << (v6 ? "[" : "") << settings.host << (v6 ? "]" : "") << ":" << server.port()
+                      << "\n" << app.assets().count() << " files from " << app.assets().root().string() << ", " << settings.loops << " event loops\n" << std::flush;
+        }
+        server.run();
+        app.detach();
+        g_server = nullptr;
+        return 0;
     } catch (const std::exception& error) {
-        std::cerr << "AsterForge failed: " << error.what() << "\n";
+        std::cerr << error.what() << "\n";
         return 1;
     }
 }

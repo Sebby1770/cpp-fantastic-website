@@ -2,6 +2,13 @@
 // Freestanding building blocks. Nothing under src/core may include a system header: the same files are compiled
 // by the native toolchain and by `clang --target=wasm32 -nostdlib`.
 
+#ifdef __FAST_MATH__
+#error "The engine must give the same bytes everywhere, which -ffast-math does not allow."
+#endif
+#ifdef __clang__
+#pragma STDC FP_CONTRACT OFF  // GCC has no such pragma and needs -ffp-contract=off; rounds_like_wasm() checks
+#endif
+
 namespace aster::core {
 
 using u8 = unsigned char;
@@ -12,6 +19,13 @@ using i64 = long long;
 static_assert(sizeof(u32) == 4 && sizeof(u64) == 8 && sizeof(float) == 4 && sizeof(double) == 8);
 
 inline constexpr const char* kVersion = "5.0.0";
+
+// Does a * b + c round twice here, as it does in WebAssembly? A compiler that fuses the two gives different worlds.
+inline bool rounds_like_wasm() {
+    volatile float a = 1.000244140625f, c = -1.00048828125f;  // 1 + 2^-12 and -(1 + 2^-11)
+    const float x = a, y = a, z = c;
+    return x * y + z == 0.0f;
+}
 
 template <class T> constexpr T min2(T a, T b) { return b < a ? b : a; }
 template <class T> constexpr T max2(T a, T b) { return a < b ? b : a; }

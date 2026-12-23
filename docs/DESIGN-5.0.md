@@ -24,7 +24,8 @@ same bytes everywhere. Everything else follows from that.
 - No libc, no STL, no includes outside `src/core`. It must build with `clang --target=wasm32 -nostdlib`.
 - Only `+ - * /`, `sqrt` and integer operations on floats, compiled with `-ffp-contract=off`. IEEE 754 fixes
   the result of each of those, so native and WebAssembly agree to the bit.
-- Own random numbers, own distributions, own number formatting. One random draw per statement.
+- Own random numbers, own distributions, own number formatting. Never two random draws in one argument list:
+  C++ does not say which happens first.
 - Simulation state is plain fixed-width data with the same layout on every target, so it can be hashed, sent and
   restored.
 

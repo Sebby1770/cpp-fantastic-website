@@ -111,7 +111,7 @@ public:
 
     // Hammer the surface at (x, z). Power is clamped so no input can blow the simulation up.
     void strike(float x, float z, float power) {
-        if (!(x > -2 && x < 2 && z > -2 && z < 2)) return;  // also rejects NaN
+        if (!(x > -2 && x < 2 && z > -2 && z < 2 && power > 0 && power < 100)) return;  // written so that NaN fails too
         power = clamp3(power, 0.05f, 1.5f);
         w.strikes[w.strike_count % 8] = {x, z, power, w.tick};
         ++w.strike_count;
@@ -393,12 +393,18 @@ public:
                 if (p[1] < 0) p[3] = 0;
             } else if (burst > 0) {
                 --burst;
-                born(i, hit->x + jitter(0.10f), hit->z + jitter(0.10f), jitter(0.022f), 0.012f + noise() * 0.026f * hit->power, jitter(0.022f), -0.00042f);
+                {
+                    const float dx = jitter(0.10f), dz = jitter(0.10f), vx = jitter(0.022f), vy = 0.012f + noise() * 0.026f * hit->power, vz = jitter(0.022f);
+                    born(i, hit->x + dx, hit->z + dz, vx, vy, vz, -0.00042f);
+                }
             } else {
                 const float x = noise() * 2 - 1, z = noise() * 2 - 1;
                 if (x * x + z * z > 0.86f) continue;
                 const float h = sim.heat_at(x, z);
-                if (noise() < h * h * 0.05f) born(i, x, z, jitter(0.002f), 0.0026f + noise() * 0.0045f, jitter(0.002f), 0.000012f);
+                if (noise() < h * h * 0.05f) {
+                    const float vx = jitter(0.002f), vy = 0.0026f + noise() * 0.0045f, vz = jitter(0.002f);
+                    born(i, x, z, vx, vy, vz, 0.000012f);
+                }
             }
         }
     }
