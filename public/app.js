@@ -14,6 +14,7 @@ const SHAPES = ["Octahedron", "Quartz point", "Cut gem", "Shard"];
 const PEOPLE = [[0.25, 0.75, 1.6], [0.3, 1.5, 0.75], [1.3, 0.55, 1.5], [1.4, 1.2, 0.35], [0.2, 1.4, 1.4], [1.5, 0.5, 0.6], [0.75, 0.6, 1.7], [0.9, 1.4, 0.3]];
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const wide = matchMedia("(min-width: 1000px)");
+const low = matchMedia("(max-width: 999.98px) and (max-height: 560px) and (orientation: landscape)"); // a phone on its side
 
 const world = { seed: "", mode: "", intensity: 0, tempo: 0, density: 0 };
 let engine, scene, catalog, mission, packets;
@@ -126,9 +127,11 @@ function measure() {
   if (!scene) return;
   const bench = $("tune").getBoundingClientRect(), tabs = document.querySelector(".tabs").getBoundingClientRect();
   const sheet = panel && panel !== "tune" ? $(panel).getBoundingClientRect() : null;
-  document.documentElement.style.setProperty("--bench", `${Math.round(wide.matches ? bench.height : innerHeight - (sheet?.top ?? (panel ? bench.top : tabs.top)))}px`);
+  document.documentElement.style.setProperty("--bench", `${Math.round(wide.matches ? bench.height : innerHeight - (low.matches ? tabs.top : sheet?.top ?? (panel ? bench.top : tabs.top)))}px`);
   if (wide.matches) {
     scene.free = { x: 0, y: 0, w: (sheet?.left ?? innerWidth) / innerWidth, h: bench.top / innerHeight };
+  } else if (low.matches) {
+    scene.free = { x: 0, y: 0, w: (sheet ?? (panel ? bench : null))?.left / innerWidth || 1, h: tabs.top / innerHeight };
   } else {
     const top = Math.min($("name").getBoundingClientRect().bottom, innerHeight * 0.3), bottom = sheet?.top ?? (panel ? bench.top : tabs.top);
     scene.free = { x: 0, y: (top * 0.8) / innerHeight, w: 1, h: Math.max(0.2, (bottom - top * 0.8) / innerHeight) };

@@ -105,7 +105,7 @@ describe("the page", { skip: chrome ? false : "no Chrome found; set CHROME to it
 
   test("fits every screen, with the whole well in view and nothing covered", async () => {
     const page = await browser.open(`${site}/?seed=fit`);
-    for (const [width, height, mobile] of [[320, 568, true], [390, 844, true], [844, 390, true], [768, 1024, true], [1024, 768, false], [1280, 720, false], [1920, 1080, false]]) {
+    for (const [width, height, mobile] of [[320, 568, true], [390, 844, true], [844, 390, true], [568, 320, true], [768, 1024, true], [1024, 768, false], [1280, 720, false], [1920, 1080, false]]) {
       await page.size(width, height, mobile);
       await page.until(`innerWidth === ${width} && innerHeight === ${height}`);
       await page.run("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done))))"); // let the page notice
@@ -113,15 +113,15 @@ describe("the page", { skip: chrome ? false : "no Chrome found; set CHROME to it
       await page.until("Math.abs(scene.shift[3] - scene.free.h) < 0.004 && Math.abs(scene.shift[2] - scene.free.w) < 0.004", "inside");
       const report = await page.inside(`(() => {
         const rim = Array.from({ length: 24 }, (_, i) => scene.project([Math.cos(i / 24 * 6.2832) * 1.05, 0.05, Math.sin(i / 24 * 6.2832) * 1.05]))
-        const bench = document.getElementById('tune').getBoundingClientRect()
         const covered = [...document.querySelectorAll('button, a, input[type=text], input[type=range]')].filter((n) => n.offsetParent && !n.closest('.modes')).filter((n) => {
           const r = n.getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
           return r.left < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5 || !top || !(n.contains(top) || top.contains(n))
         }).map((n) => n.id || n.textContent)
-        return { wide: document.documentElement.scrollWidth - innerWidth, covered, left: Math.min(...rim.map((p) => p.x)), right: Math.max(...rim.map((p) => p.x)), low: Math.max(...rim.map((p) => p.y * innerHeight)) - bench.top }
+        return { wide: document.documentElement.scrollWidth - innerWidth, covered, open: scene.free, rim: [Math.min(...rim.map((p) => p.x)), Math.max(...rim.map((p) => p.x)), Math.min(...rim.map((p) => p.y)), Math.max(...rim.map((p) => p.y))] }
       })()`);
       assert.deepEqual([report.wide <= 0, report.covered], [true, []], name);
-      assert.ok(report.left > 0 && report.right < 1 && report.low < 0, `${name}: the well leaves the picture ${JSON.stringify(report)}`);
+      const { open: { x, y, w, h }, rim: [left, right, top, bottom] } = report;
+      assert.ok(left > x && right < x + w && top > 0 && bottom < y + h, `${name}: the well leaves the picture ${JSON.stringify(report)}`);
     }
     assert.deepEqual(page.trouble, []);
     await page.close();

@@ -179,9 +179,18 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0 6px; border: 1px solid
   .sheet, .bench { inset-inline: 0; }
   .choices { min-width: 0; }
 }
-@media (max-height: 560px) and (max-width: 999.98px) {
+@media (max-height: 560px) and (max-width: 999.98px) and (orientation: landscape) { /* a phone on its side: controls beside the well */
+  .sheet, .bench { inset: 0 0 calc(var(--nav) + env(safe-area-inset-bottom)) auto; width: min(52vw, 372px); max-height: none; overflow-y: auto; padding-right: calc(16px + env(safe-area-inset-right)); border-top: 0; border-left: 1px solid var(--seam); }
+  .bench { align-content: center; }
+  .bench .seed { padding-right: 0; }
+  .bench .clock { position: static; grid-column: 1 / -1; }
+  .bench #pause { flex: 1; }
+  .bench .modes { margin: 0; padding: 0; overflow: visible; }
+  .choices { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .choices label { margin: 0 0 -1px -1px; border-left-width: 1px; }
+  .bench { padding-left: 17px; }
+  .name { max-width: 60vw; padding-left: calc(18px + env(safe-area-inset-left)); }
   .name p { display: none; }
-  .bench .modes { display: none; }
 }
 @media (pointer: coarse) {
   .checks label { min-height: 44px; }

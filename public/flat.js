@@ -23,7 +23,8 @@ export class Flat {
   // The circle the well fills, in canvas pixels.
   get ring() {
     const { width, height } = this.canvas, { x, y, w, h } = this.free;
-    return { cx: (x + w / 2) * width, cy: (y + h / 2) * height, r: (Math.min(w * width, h * height) * 0.42) / this.camera.zoom };
+    const beside = w * width > h * height * 1.5 ? 0.6 : 0.5; // where there is room, stand clear of the name
+    return { cx: (x + w * beside) * width, cy: (y + h / 2) * height, r: (Math.min(w * width, h * height) * 0.42) / this.camera.zoom };
   }
   spot(fx, fy) { const { cx, cy, r } = this.ring; return { x: (fx * this.canvas.width - cx) / r, z: (fy * this.canvas.height - cy) / r }; }
   project([x, , z]) { const { cx, cy, r } = this.ring; return { x: (cx + x * r) / this.canvas.width, y: (cy + z * r) / this.canvas.height, depth: 1 }; }
