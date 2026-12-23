@@ -2,18 +2,92 @@ name: ci
 
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # The same worlds have to come out of every compiler and processor, so build on several.
   build:
-    runs-on: ubuntu-latest
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "Linux, GCC", os: ubuntu-latest, cxx: g++ }
+          - { name: "Linux, Clang", os: ubuntu-latest, cxx: clang++ }
+          - { name: "Linux on ARM, GCC", os: ubuntu-24.04-arm, cxx: g++ }
+          - { name: "macOS", os: macos-latest, cxx: clang++ }
+          - { name: "Memory and undefined behaviour", os: ubuntu-latest, cxx: clang++, sanitize: "address,undefined" }
+          - { name: "Data races", os: ubuntu-latest, cxx: clang++, sanitize: thread }
     steps:
-      - uses: actions/checkout@v4
-      - name: Install packages
-        run: sudo apt-get update && sudo apt-get install -y cmake g++ curl
-      - name: Configure and build
-        run: cmake -S . -B build && cmake --build build
-      - name: Unit tests
-        run: ./build/aster_unit_tests
-      - name: Smoke
-        run: ./tests/smoke.sh
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_CXX_FLAGS=-Werror -DASTER_SANITIZE=${{ matrix.sanitize }}
+          cmake --build build --parallel
+      - name: Test
+        run: ctest --test-dir build --exclude-regex browser --output-on-failure --parallel 2
+
+  # The page itself, in Chrome: clicks, drags, keys, seven screen sizes, two people in one well.
+  browser:
+    name: The page in Chrome
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Build
+        run: cmake -S . -B build && cmake --build build --parallel --target cpp_fantastic_website
+      - name: Test
+        run: ctest --test-dir build --tests-regex browser --output-on-failure --no-tests=error
+
+  # engine.wasm is committed so that the page needs no build step. Prove another compiler makes an equal one.
+  wasm:
+    name: WebAssembly from source
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Build
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -qq -y clang lld
+          tools/build_wasm.sh "$RUNNER_TEMP/engine.wasm"
+          cmake -S . -B build && cmake --build build --parallel
+      - name: Test
+        run: ctest --test-dir build --tests-regex "parity|well" --output-on-failure --no-tests=error
+        env:
+          ASTER_WASM: ${{ runner.temp }}/engine.wasm
+
+  # GitHub Pages serves the gh-pages branch. It moves only when everything above has passed.
+  deploy:
+    name: Publish the page
+    needs: [build, browser, wasm]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./public
