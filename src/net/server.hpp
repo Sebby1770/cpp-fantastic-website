@@ -307,7 +307,7 @@ private:
             if (c.mode == Mode::http) dry = answer(c);
             if (c.mode == Mode::websocket) dry = listen(c);  // frames may follow straight on from the upgrade
             if (c.at > 0) { c.in.erase(0, c.at); c.at = 0; }
-            if (dry && c.eof) c.closing = true;
+            if (c.eof) c.closing = true;  // reading pauses while output waits, so all that came before the end is answered by now
             flush(c);
             if (c.dead) return;
             if (dry || c.closing || pending(c) >= kHighWater) break;

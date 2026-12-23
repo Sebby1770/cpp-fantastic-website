@@ -219,6 +219,7 @@ private:
         }
         out.type = a->type;
         out.with("X-Content-Type-Options", "nosniff").with("Referrer-Policy", "no-referrer").with("Cache-Control", "no-cache").with("Vary", "Accept-Encoding");
+        out.with("X-AsterForge", core::kVersion);  // how the page knows there is a server behind it, without asking for a path that may not exist
         if (a->type.compare(0, 9, "text/html") == 0) out.with("Content-Security-Policy", "frame-ancestors 'none'").with("X-Frame-Options", "DENY").with("Cross-Origin-Opener-Policy", "same-origin");
         // A range is a slice of the plain bytes, so asking for one turns compression off.
         const bool ranged = r.method == "GET" && r.has("range") && out.status == 200;
