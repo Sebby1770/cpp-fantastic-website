@@ -1,117 +1,120 @@
-# AsterForge Cinderwell 4.5
+# AsterForge
 
-AsterForge is a live C++17 foundry served by a native POSIX HTTP server. Zero third-party C++ libraries. The backend forges seeded mission packets, sky layers, orbital systems, and telemetry; the browser renders a molten WebGL well you can orbit or dive into.
+![A well of molten lava under a ring of crystals, with an eclipse behind it](docs/images/well.jpg)
 
-## Highlights
+A lava well you can strike, stir and share. One C++ engine simulates it, and that engine is compiled twice: into a web
+server, and into the page as WebAssembly. Both make the same world to the last bit, so everyone on a link sees the same
+lava.
 
-- Header-split C++17 server: thread pool, per-IP token bucket, keep-alive, Range/ETag static files, SSE hub
-- Generative JSON: `/api/mission` nodes include `x,y,z` plus energy, phase, and kind
-- Six modes: orbit, bloom, forge, night, pulse, drift
-- WebGL observatory (Three.js r160 CDN) with slow auto-orbit and canvas 3D fallback
-- SSE telemetry strip when the C++ server is present; GitHub Pages uses in-browser generators
-- Shareable URL state for `seed`, `mode`, `intensity`, `tempo`, and `density`
+**[Open the well](https://sebby1770.github.io/cpp-fantastic-website/)**
 
-## Run locally
+There are no libraries anywhere: no Three.js, no web framework, no npm install, no web fonts, no CDN. The whole page is
+63 KB compressed.
+
+## Run the server
+
+You need CMake 3.16 or newer and a C++17 compiler, on Linux or macOS.
 
 ```bash
-cmake -S . -B build
-cmake --build build
-./build/cpp_fantastic_website --port 8080
+cmake -S . -B build && cmake --build build --parallel
+./build/cpp_fantastic_website
 ```
 
-Open `http://localhost:8080`.
+Then open <http://localhost:8080>. The server adds what a static page cannot do: the shared well, the JSON API and live
+readings.
 
-### CLI flags
+To melt a well with other people, start it with `--host 0.0.0.0`, open **Share**, join the shared well and send the link.
+Up to eight people fit in a well.
 
-| Flag | Default | Notes |
+## Work the well
+
+| | |
+| --- | --- |
+| Tap the lava | Strike it. Hold first for a harder blow. |
+| Drag a crystal | Pull it. Its links pull the others. |
+| Drag anything else | Look around. Scroll or pinch to move closer. |
+| `R`, `1` to `6` | New seed, change mode |
+| `P`, `G`, `F` | Pause, show the simulation's own grid, full screen |
+| `Space`, `W A S D`, `Q E` | Strike, look around, move closer or further |
+
+A link holds the whole world: `?seed=night-map&mode=night&intensity=40&tempo=30&density=80`.
+
+| The simulation's own grid | On a phone |
+| --- | --- |
+| ![The same well drawn as temperature cells with arrows for the flow](docs/images/grid.jpg) | <img src="docs/images/phone.jpg" width="230" alt="The well on a phone, with the controls along the bottom"> |
+
+## How it works
+
+**The engine** (`src/core`) uses no standard library at all, only arithmetic whose result IEEE 754 fixes exactly. It has
+its own random numbers, sine and number formatting. It runs a 128 by 128
+lava surface with flow, heat and ripples, crystals on springs, and meteors that land, at 60 ticks a second.
+
+**The server** (`src/net`, `src/app`) is a set of event loops on epoll or kqueue. It parses HTTP/1.1 strictly, gives every
+request a deadline, answers pipelined requests in order, and has its own gzip, WebSocket and event-stream code.
+
+**The shared well** sends no pictures and no lava. The server keeps the clock and tells each page only what people did and
+on which tick. Each page replays that on its own copy of the engine, and once a second compares a hash of its world with
+the server's. A page that has drifted, or slept, asks for the world again.
+
+**The page** (`public`) draws with WebGL2 written by hand: crust carried along by the flow, crystals traced through to
+their back facets, bloom, and a sky with the eclipse, planets, rings and aurora of that world. Without WebGL2 it draws a
+flat version. With reduced motion switched on it holds still until you touch it.
+
+![The Engine panel, listing each API response as identical to the server's](docs/images/engine.jpg)
+
+The Engine panel proves the claim on your machine: it asks the server for every packet and compares each one, byte for
+byte, with what the page's own C++ wrote.
+
+[docs/DESIGN-5.0.md](docs/DESIGN-5.0.md) has the measurements that led here and the rules the engine follows.
+
+## Flags
+
+| Flag | Default | |
 | --- | --- | --- |
-| `--port` | `8080` | Clamped to 1024–65535 |
-| `--threads` | hardware concurrency | Clamped to 2–32 |
-| `--max-body` | `1048576` | POST body limit in bytes |
-| `--rate-limit` | `50` | Per-IP requests/second; `0` disables |
+| `--host` | `127.0.0.1` | Address to listen on. `0.0.0.0` lets other machines in. |
+| `--port` | `8080` | `0` picks a free one and prints it |
+| `--threads` | one per CPU, at most 8 | Event loops |
+| `--public` | the nearest `public/` | Folder of page files |
+| `--max-body` | `1048576` | Largest request body, in bytes |
+| `--max-connections` | `4096` | Most connections at once |
+| `--max-per-ip` | `1024` | Most connections from one address |
+| `--rate-limit` | `50` | Requests a second from one address, with bursts of twice that. `0` turns it off. |
+| `--request-timeout` | `10` | Seconds a request may take to arrive |
+| `--idle-timeout` | `15` | Seconds a quiet connection is kept |
 | `--log-format` | `json` | `json` or `text` |
-| `--quiet` | off | Suppress access log |
-| `--help` |  | Print usage |
+| `--quiet` | off | No access log and no banner |
+
+A flag that is misspelt or out of range is an error, not a guess.
 
 ## HTTP API
 
-| Method | Path | Notes |
-| --- | --- | --- |
-| GET/HEAD | `/api/health` | `status`, `service`, `language`, `version` `4.5.0`, `uptime_seconds`, `request_count` |
-| GET/HEAD | `/api/version` | Version plus endpoint list |
-| GET/HEAD | `/api/presets` | Six named missions |
-| GET/HEAD | `/api/mission` | Query: `seed`, `mode`, `intensity`, `tempo`, `density` |
-| GET/HEAD | `/api/share` | `shortId` plus share path |
-| GET/HEAD | `/api/sky` | Nebula layers (`seed`, `layers`) |
-| GET/HEAD | `/api/orbit` | Planets and moons (`seed`, `planets`) |
-| GET/HEAD | `/api/constellation` | Named points (`seed`, `points`) |
-| GET/HEAD | `/api/eclipse` | Corona rays, phase, and umbra (`seed`, `rays` 6–36) |
-| GET/HEAD | `/api/meteors` | Seeded shower (`seed`, `count` 4–48): radiant plus streaks |
-| GET/HEAD | `/api/aurora` | Seeded curtain (`seed`, `bands` 3–12): glow plus bands |
-| GET/HEAD | `/api/rings` | Seeded rings (`seed`, `count` 2–8): spin plus ellipses |
-| GET/HEAD | `/api/beacons` | Seeded lights (`seed`, `count` 3–16): pulse plus labels |
-| GET/HEAD | `/api/catalog` | Palettes and modes |
-| GET/HEAD | `/api/metrics` | Totals, `by_path`, latency p50/p99, status classes |
-| GET | `/api/stream` | `text/event-stream`, `event: telemetry` |
-| POST | `/api/echo` | Echoes the JSON body |
-| OPTIONS | `*` | `204` CORS |
+Everything that takes a `seed` gives the same answer for it every time, on every machine.
 
-Static files use `Cache-Control: public, max-age=300`, ETag / Last-Modified (`304`), and byte ranges (`206` / `416`). APIs are `no-store`. Path traversal is rejected with `400`.
-
-## Frontend
-
-`public/` is a no-build observatory:
-
-- Orbit camera with inertia (Three.js `OrbitControls`)
-- Starfield, nebula sprites from `/api/sky`, glowing 3D constellation from mission nodes
-- Optional `/api/orbit` overlay, time scale `0.25x / 1x / 4x`
-- Eclipse veil from `/api/eclipse`: a seeded corona and umbra over the well, with an in-browser fallback
-- Meteor streaks from `/api/meteors`, with the same in-browser fallback when the API is absent
-- Aurora curtain from `/api/aurora`, with the same in-browser fallback
-- Rings from `/api/rings`, with the same in-browser fallback
-- Beacon lights from `/api/beacons`, with the same in-browser fallback
-- Click a node for intel; snapshots, copy JSON, copy link, PNG from `renderer.domElement.toDataURL`
-- Keys: `?` help, `g` generate, `r` randomize, `1–6` modes
-- `prefers-reduced-motion` freezes orbits
-- Relative assets (`./styles.css`, `./app.js`) so GitHub Pages works
-- If `/api/*` is missing, the UI synthesizes matching JSON locally and hides SSE
+| Path | |
+| --- | --- |
+| `/api/mission` | The world: name, crystals, links. `seed`, `mode`, `intensity`, `tempo`, `density` |
+| `/api/share` | Its short id and link |
+| `/api/sky`, `/api/orbit`, `/api/constellation` | Nebula (`layers`), planets (`planets`), named stars (`points`) |
+| `/api/eclipse`, `/api/meteors`, `/api/aurora` | Corona (`rays`), shower (`count`), curtain (`bands`) |
+| `/api/rings`, `/api/beacons` | Rings and lights (`count`) |
+| `/api/presets`, `/api/catalog` | Six ready-made worlds; every mode and palette |
+| `/api/well` | WebSocket for the shared well |
+| `/api/stream` | Server-sent events with live readings |
+| `/api/health`, `/api/version`, `/api/metrics` | Status, endpoints, counts and latencies |
+| `/metrics` | The same counts for Prometheus |
+| `POST /api/echo` | Sends your JSON back, or says what is wrong with it |
 
 ## Tests
 
 ```bash
-cmake -S . -B build && cmake --build build
-./build/aster_unit_tests
-./tests/smoke.sh
+ctest --test-dir build --output-on-failure
 ```
 
-`aster_unit_tests` covers decode/escape, query parsing, FNV seed determinism, mission JSON, path containment, integer clamp, and Range parsing. `tests/smoke.sh` builds both binaries, hits the API surface, and checks HEAD, OPTIONS, traversal, echo, 405 Allow, SSE, 304, Range, and 429.
+The C++ unit tests need nothing else. The rest run on Node 22 or newer, with nothing to install: every packet and world
+compared between native code and WebAssembly, HTTP and WebSocket over raw sockets, and the page itself in Chrome if you
+have it. `-DASTER_SANITIZE=address,undefined` or `thread` builds with sanitizers.
 
-CI (`.github/workflows/ci.yml`) runs the same sequence on Ubuntu.
+GitHub runs all of it with GCC, Clang, on ARM and on macOS, and publishes the page only when it passes.
 
-## Layout
-
-```text
-.
-|-- CMakeLists.txt
-|-- public
-|   |-- app.js
-|   |-- index.html
-|   `-- styles.css
-|-- src
-|   |-- http.hpp
-|   |-- json.hpp
-|   |-- log.hpp
-|   |-- main.cpp
-|   |-- metrics.hpp
-|   |-- mission.hpp
-|   |-- rate_limiter.hpp
-|   |-- server.hpp
-|   |-- stream.hpp
-|   |-- thread_pool.hpp
-|   `-- util.hpp
-`-- tests
-    |-- smoke.sh
-    `-- unit_tests.cpp
-```
-
-The CMake target remains `cpp_fantastic_website`.
+After changing `src/core` or `src/wasm`, run `tools/build_wasm.sh` (clang and lld) and commit the new `engine.wasm`. A test
+fails if you forget.
