@@ -160,7 +160,7 @@ function furnish() {
     window.history.replaceState(null, "", link());
     $("link").value = link();
   });
-  $("layers").replaceChildren(...Object.entries(LAYERS).map(([key, label]) => {
+  $("layers").replaceChildren(...Object.entries(LAYERS).filter(([key]) => key in scene.show).map(([key, label]) => {
     const input = el("input", { type: "checkbox", checked: scene.show[key] });
     input.dataset.layer = key;
     input.addEventListener("change", () => layer(key, input.checked));
@@ -171,6 +171,7 @@ function furnish() {
 }
 
 function layer(key, on) {
+  if (!(key in scene.show)) return;
   scene.show[key] = on;
   $("layers").querySelector(`[data-layer="${key}"]`).checked = on;
   remember(LOOK, { ...scene.show, plain: false });
@@ -494,7 +495,7 @@ function keys() {
 let last = 0, debt = 0, slow = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const ms = Math.min(now - last, 100);
+  const gap = now - last, ms = Math.min(gap, 100);
   last = now;
   meter.frames += 1;
   const asleep = paused && now > wake;
@@ -524,9 +525,10 @@ function frame(now) {
   follow();
   read(now);
 
-  // Too slow for this machine? Draw fewer pixels before dropping frames.
-  slow = ms > 24 && ms < 100 ? slow + 1 : Math.max(0, slow - 0.5);
-  if (slow > 40 && scene.quality > 0.45) { slow = 0; scene.quality *= 0.82; resize(); }
+  // Too slow for this machine? Draw fewer pixels before dropping frames. A gap over a second was a sleeping tab.
+  const heavy = gap > 60;
+  slow = gap > 21 && gap < 1000 ? slow + (heavy ? 8 : 1) : Math.max(0, slow - 0.5);
+  if (slow > 40 && scene.quality > 0.3) { slow = 0; scene.quality = Math.max(0.3, scene.quality * (heavy ? 0.6 : 0.82)); resize(); }
 }
 
 // ---- Beginning --------------------------------------------------------------------------------------------------

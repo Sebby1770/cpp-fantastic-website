@@ -38,7 +38,10 @@ export class Scene {
     this.camera = { yaw: 0, pitch: 0.42, zoom: 1, seen: { yaw: 0, pitch: 0.42, zoom: 1.25 } };
     this.free = { x: 0, y: 0, w: 1, h: 1 };   // the part of the canvas no panel covers, as fractions
     this.shift = [0, 0, 1, 1];
-    this.quality = 1;
+    const info = this.gl.getExtension("WEBGL_debug_renderer_info");
+    // No graphics card, as in many virtual machines: the processor does the drawing, so ask much less of it.
+    this.soft = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(this.gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : this.gl.RENDERER)));
+    this.quality = this.soft ? 0.4 : 1;       // pixels drawn per screen pixel, along each side
     this.hover = -1;
     this.marks = [];                          // rings on the lava: { x, z, radius, ink, strength, fill }
     this.time = 0;
@@ -52,7 +55,7 @@ export class Scene {
     const { gl } = this;
     this.hdr = Boolean(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"));
     this.format = this.hdr ? gl.RGBA16F : gl.SRGB8_ALPHA8;
-    this.samples = Math.min(4, ...[gl.getInternalformatParameter(gl.RENDERBUFFER, this.format, gl.SAMPLES)?.[0] ?? 0]);
+    this.samples = this.soft ? 0 : Math.min(4, gl.getInternalformatParameter(gl.RENDERBUFFER, this.format, gl.SAMPLES)?.[0] ?? 0);
     // Start every compile before asking about any, so the driver can work on them side by side.
     const made = Object.entries(shaders).map(([name, sources]) => {
       const handle = gl.createProgram();
@@ -148,13 +151,14 @@ export class Scene {
     const { gl } = this;
     gl.disable(gl.BLEND);
     gl.disable(gl.DEPTH_TEST);
-    this.noise = this.target(gl.RGBA8, 1024, 1024, { mips: true, repeat: true });
+    const fine = this.soft ? 256 : 1024;
+    this.noise = this.target(gl.RGBA8, fine, fine, { mips: true, repeat: true });
     this.fill("NOISE", this.noise);
     gl.bindTexture(gl.TEXTURE_2D, this.noise.tex);
     gl.generateMipmap(gl.TEXTURE_2D);
     const wide = gl.getExtension("EXT_texture_filter_anisotropic");
     if (wide) gl.texParameteri(gl.TEXTURE_2D, wide.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(wide.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
-    this.sky = this.target(this.format, 1024, 512, { repeat: "across" });
+    this.sky = this.target(this.format, fine, fine / 2, { repeat: "across" });
   }
 
   // A vertex array from interleaved floats. `layout` lists the size of each attribute in order.
