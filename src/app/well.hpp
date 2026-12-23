@@ -15,6 +15,7 @@ class Wells {
 public:
     static constexpr std::size_t kMaxRooms = 8, kMaxPeople = core::kMaxHands;
     static constexpr unsigned kTicks = 3, kWarmUp = 240;  // three 60 Hz ticks every 50 ms
+    static constexpr unsigned kMostWaiting = 512;         // messages from one page in one beat; a page dragging sends about four
 
     struct Line {  // how a well reaches people
         std::function<void(net::ConnId, std::shared_ptr<const std::string>)> send;
@@ -35,7 +36,15 @@ public:
 
     // From any loop thread: leave a note and return at once.
     void open(net::ConnId id, const std::string& query) { note({Note::open, id, query}); }
-    void message(net::ConnId id, std::string_view data) { note({Note::message, id, std::string(data)}); }
+    void message(net::ConnId id, std::string_view data) {
+        {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            const unsigned waiting = ++waiting_[id];
+            if (waiting <= kMostWaiting) notes_.push_back({Note::message, id, std::string(data)});
+            if (waiting != kMostWaiting + 1) return;  // no need to wake anyone: the next beat reads it
+        }
+        line_.hang_up(id, 1008);
+    }
     void closed(net::ConnId id) { note({Note::closed, id, {}}); }
 
 private:
@@ -49,6 +58,7 @@ private:
         std::vector<Input> inputs;
         std::vector<net::ConnId> joining;
         bool moved = false;  // someone's pointer did
+        unsigned cold = kWarmUp;  // steps to go before anyone sees it: new worlds start cold
     };
     enum Kind : char { kWelcome = 1, kSteps = 2, kPeople = 3, kHash = 4 };
 
@@ -74,15 +84,26 @@ private:
                 }
                 if (stopping_) return;
                 notes.swap(notes_);
+                waiting_.clear();
             }
+            next += net::milliseconds(50);
             for (const Note& n : notes) read(n);
             for (auto it = rooms_.begin(); it != rooms_.end();) {
-                if (it->second.people.empty()) { it = rooms_.erase(it); continue; }
-                beat(it->second);
+                Room& room = it->second;
+                if (room.people.empty()) { it = rooms_.erase(it); continue; }
+                if (room.cold == 0) beat(room);
                 ++it;
             }
+            // What is left of the beat goes to new wells, so that opening many cannot hold up the others.
+            const auto enough = next - net::milliseconds(10);
+            for (auto& [name, room] : rooms_) {
+                while (room.cold > 0) {
+                    room.sim->step();
+                    --room.cold;
+                    if (net::Clock::now() > enough) break;
+                }
+            }
             rooms = rooms_.size();
-            next += net::milliseconds(50);
             if (net::Clock::now() > next + net::milliseconds(250)) next = net::Clock::now();  // fell behind: lose time, do not race to catch up
         }
     }
@@ -140,7 +161,6 @@ private:
             if (rooms_.size() >= kMaxRooms) return line_.hang_up(id, 1013);
             at = rooms_.try_emplace(name).first;
             at->second.sim->init(mission);
-            for (unsigned i = 0; i < kWarmUp; ++i) at->second.sim->step();  // new worlds start cold
         }
         Room& room = at->second;
         if (room.people.size() >= kMaxPeople) return line_.hang_up(id, 1013);
@@ -204,8 +224,9 @@ private:
     Line line_;
     std::map<std::string, Room> rooms_;                 // the well thread's own; nothing else touches it
     std::unordered_map<net::ConnId, Room*> where_;      // likewise
-    std::mutex mutex_;                                  // guards the two below
+    std::mutex mutex_;                                  // guards the three below
     std::vector<Note> notes_;
+    std::unordered_map<net::ConnId, unsigned> waiting_;  // messages in notes_, by sender
     bool stopping_ = false;
     std::condition_variable wake_;
     std::thread thread_;

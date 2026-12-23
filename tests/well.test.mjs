@@ -168,6 +168,44 @@ describe("the shared well", { concurrency: true }, () => {
     assert.equal(code, OTHER_ENGINE);
   });
 
+  test("shows out a page that floods the well, and keeps time for everyone else", async () => {
+    const page = await join(t.port, "seed=flood");
+    const pace = async (during) => { // ticks heard from the server per second meanwhile
+      const heard = () => page.engine.tick + page.live.batches.reduce((n, b) => n + b.left, 0);
+      const from = heard(), began = performance.now();
+      await during();
+      return ((heard() - from) / (performance.now() - began)) * 1000;
+    };
+    const quiet = await pace(() => sleep(1000));
+    const rude = await open(t.port);
+    rude.write(hello("", "/api/well?seed=flood"));
+    await until(() => rude.received.includes("\r\n\r\n"), "a handshake");
+    const grab = Buffer.alloc(16);
+    grab[0] = 2;
+    const many = Buffer.concat(Array.from({ length: 2000 }, () => frame(2, grab)));
+    const flooded = await pace(async () => {
+      const pour = setInterval(() => { if (!rude.destroyed && rude.writableLength < 1e6) rude.write(many); }, 1);
+      pour.unref();
+      await until(() => afterHello(rude).at(-1)?.op === 8, "the door");
+      await sleep(600);
+      clearInterval(pour);
+    });
+    assert.equal(afterHello(rude).at(-1).body.readUInt16BE(0), 1008);
+    rude.destroy();
+    const crowded = await pace(async () => {
+      for (let i = 0; i < 25; i += 1) { // and someone who keeps opening wells
+        const other = await open(t.port);
+        other.write(hello("", `/api/well?seed=door-${i}`));
+        await sleep(40);
+        other.destroy();
+      }
+    });
+    const rates = `${quiet.toFixed(0)} ticks a second in peace, ${flooded.toFixed(0)} in the flood, ${crowded.toFixed(0)} with the doors banging`;
+    assert.ok(flooded > quiet * 0.5 && crowded > quiet * 0.5, rates);
+    assert.ok(page.proofs.every((p) => p.ok));
+    await page.leave();
+  });
+
   test("ignores numbers that are not numbers", async () => {
     const page = await join(t.port, "seed=nan-test");
     for (const bad of [NaN, Infinity, -Infinity, 1e30]) { page.live.strike(bad, 0, 1); page.live.strike(0, 0, bad); page.live.grab(1, 0, bad, 0); page.live.point(bad, bad); }

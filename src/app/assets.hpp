@@ -6,6 +6,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -31,6 +32,7 @@ inline std::uint64_t fingerprint(std::string_view data) {  // FNV-1a
 struct Asset {
     std::string type, body, packed, etag, modified;  // `packed` is the gzip form, empty when it would not help
     std::time_t changed = 0;
+    std::int64_t stamp = 0;
     std::uintmax_t size = 0;
 };
 
@@ -79,7 +81,7 @@ private:
             if (!S_ISREG(info.st_mode)) continue;  // a symlink could point anywhere
             const std::string key = "/" + it->path().lexically_relative(root_).generic_string();
             const auto known = old.find(key);
-            if (known != old.end() && known->second->changed == info.st_mtime && known->second->size == static_cast<std::uintmax_t>(info.st_size)) {
+            if (known != old.end() && known->second->stamp == stamp(info) && known->second->size == static_cast<std::uintmax_t>(info.st_size)) {
                 next[key] = known->second;
             } else if (auto fresh = load(it->path(), info)) {
                 next[key] = std::move(fresh);
@@ -90,6 +92,15 @@ private:
         files_.swap(next);
     }
 
+    // When a file last changed, to the nanosecond: two edits in one second are two edits.
+    static std::int64_t stamp(const struct stat& info) {
+#ifdef __APPLE__
+        const timespec& t = info.st_mtimespec;
+#else
+        const timespec& t = info.st_mtim;
+#endif
+        return static_cast<std::int64_t>(t.tv_sec) * 1000000000 + t.tv_nsec;
+    }
     static std::shared_ptr<const Asset> load(const fs::path& path, const struct stat& info) {
         if (info.st_size > 64 * 1024 * 1024) return nullptr;
         std::ifstream file(path, std::ios::binary);
@@ -99,10 +110,11 @@ private:
         a->type = mime_type(path.extension().string());
         a->etag = hex64(fingerprint(a->body));
         a->changed = info.st_mtime;
+        a->stamp = stamp(info);
         a->size = static_cast<std::uintmax_t>(info.st_size);
         a->modified = net::http_date(info.st_mtime);
         const bool text = a->type.find("text") == 0 || a->type.find("json") != std::string::npos || a->type.find("xml") != std::string::npos || a->type == "application/wasm";
-        if (text && a->body.size() > 256) {
+        if (text && a->body.size() > 256 && a->body.size() <= 512 * 1024) {  // more would keep other visitors waiting
             a->packed = net::gzip(a->body, 512);
             if (a->packed.size() > a->body.size() * 9 / 10) a->packed.clear();
         }

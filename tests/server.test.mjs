@@ -314,6 +314,20 @@ describe("limits and life cycle", { concurrency: true }, () => {
     assert.equal(quiet.received.length, 0);
   });
 
+  test("notices a file edited twice in one second", async () => {
+    const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+    const folder = mkdtempSync(`${(await import("node:os")).tmpdir()}/aster-files-`);
+    writeFileSync(`${folder}/index.html`, "first");
+    const s = await serve("--public", folder);
+    assert.equal((await get(s.port, "/")).body.toString(), "first");
+    writeFileSync(`${folder}/index.html`, "again");
+    let body = "";
+    for (let i = 0; i < 100 && body !== "again"; i += 1) { await sleep(50); body = (await get(s.port, "/")).body.toString(); }
+    assert.equal(body, "again");
+    await s.stop();
+    rmSync(folder, { recursive: true });
+  });
+
   test("rejects bad options instead of guessing", async () => {
     const run = (...args) => new Promise((done) => { execFile(binary, args, { timeout: 5000 }, (error, stdout, stderr) => done({ code: error?.code ?? 0, stdout, stderr })); });
     for (const args of [["--port", "80a"], ["--port", "70000"], ["--port", "-1"], ["--port"], ["--threads", "0"], ["--log-format", "xml"], ["--bogus"], ["--public", "/nonexistent"], ["--max-body", "1e3"]]) {
