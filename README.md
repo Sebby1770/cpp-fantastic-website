@@ -9,7 +9,7 @@ lava.
 **[Open the well](https://sebby1770.github.io/cpp-fantastic-website/)**
 
 There are no libraries anywhere: no Three.js, no web framework, no npm install, no web fonts, no CDN. The whole page is
-63 KB compressed.
+64 KB compressed.
 
 ## Run the server
 

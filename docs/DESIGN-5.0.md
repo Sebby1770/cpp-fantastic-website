@@ -38,7 +38,9 @@ same bytes everywhere. Everything else follows from that.
 3. **Server.** epoll/kqueue loops instead of one blocked thread per client. Whole-request deadlines, strict
    HTTP/1.1 parsing, chunked bodies, in-memory assets with a built-in gzip encoder, bounded metrics.
 4. **Shared well.** The server runs the same simulation and sends only inputs over WebSocket. Each browser replays
-   them and compares state hashes.
+   them and compares state hashes. Nobody can hold up
+   the others: a page that sends more than 512 messages within one 50 ms beat is shown out, and new wells warm up only in
+   the time a beat has left.
 5. **Page.** WebGL2 renderer with no CDN and no framework. Sky, aurora, eclipse, rings, meteors and beacons live in
    the 3D scene instead of as SVG layers on top. Nothing is fetched from another site.
 
