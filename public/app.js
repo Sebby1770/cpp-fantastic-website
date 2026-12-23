@@ -21,7 +21,8 @@ let engine, scene, catalog, mission, packets;
 let palette = "";              // a palette chosen by hand, or "" for the world's own
 let server = false;            // is a C++ server behind this page?
 let live = null;               // the shared well, once joined
-let paused = false, speed = 1, wake = 0;
+let paused = false, speed = 1;
+let wake = 0, stir = 0;        // a paused well is drawn until `wake` and moves until `stir`
 let panel = null;
 let hold = null;               // what the pointer is doing
 
@@ -32,6 +33,9 @@ const el = (tag, props = {}, ...children) => {
 };
 const remember = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } };
 const recall = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
+const redraw = (ms) => { wake = Math.max(wake, performance.now() + ms); };
+const rouse = (ms) => { stir = Math.max(stir, performance.now() + ms); redraw(ms); };
+const short = (text) => [...text].slice(0, 80).join(""); // the engine keeps fewer, but could not even read a novel
 const later = (ms, fn) => { let timer; return (...args) => { clearTimeout(timer); timer = setTimeout(fn, ms, ...args); }; };
 
 const quiet = later(3600, () => $("toast").classList.remove("on"));
@@ -53,18 +57,22 @@ function link() {
 
 // Moves to another world. The engine has the last word on what a seed or a dial may be.
 function forge(change, { history = "replace" } = {}) {
-  if (live) leave("You left the shared well. This world is yours alone.");
+  const left = live;
+  live = null;
+  left?.close();
   Object.assign(world, engine.json("/api/share", { ...world, ...change }).config);
   build();
   if (history) window.history[`${history}State`](null, "", link());
+  if (left) over("You left the shared well. This world is yours alone.");
 }
 
 function build() {
   packets = Object.fromEntries(PACKETS.map((name) => [name, engine.json(`/api/${name}`, world)]));
   mission = packets.mission;
   engine.start(world, innerWidth < 700 ? 5000 : 9000);
-  engine.step(calm.matches ? 300 : 30);
-  wake = performance.now() + 2500;
+  engine.step(paused ? 300 : 30); // a paused world is seen a few seconds in, already molten
+  stir = 0;
+  redraw(900);
   letGo();
   paint();
   describe();
@@ -142,7 +150,7 @@ function measure() {
 function resize() {
   const dense = Math.min(devicePixelRatio || 1, 2) * scene.quality;
   scene.resize(Math.max(2, Math.round(innerWidth * dense)), Math.max(2, Math.round(innerHeight * dense)));
-  wake = Math.max(wake, performance.now() + 900);
+  redraw(900);
 }
 
 function choices(box, name, items, checked, choose) {
@@ -178,7 +186,7 @@ function layer(key, on) {
   scene.show[key] = on;
   $("layers").querySelector(`[data-layer="${key}"]`).checked = on;
   remember(LOOK, { ...scene.show, plain: false });
-  wake = Math.max(wake, performance.now() + 100);
+  redraw(100);
 }
 
 function opener(title, detail, to) {
@@ -301,7 +309,7 @@ function join() {
   paused = false;
   let entered = false;
   live = new LiveWell(engine, url, {
-    open() { entered = true; $("liveState").textContent = "You are in."; wake = Infinity; clock(); window.history.replaceState(null, "", link()); $("link").value = link(); },
+    open() { entered = true; $("liveState").textContent = "You are in."; clock(); window.history.replaceState(null, "", link()); $("link").value = link(); },
     people(list) { company(list.length); },
     proof() { company(live.people.length); },
     close(code) {
@@ -331,7 +339,6 @@ function leave(reason) {
 
 function over(reason) {
   for (let slot = 0; slot < 8; slot += 1) engine.grab(slot, -1); // nobody else is here to let go
-  wake = performance.now() + 2500;
   $("live").textContent = "Join the shared well";
   $("liveState").textContent = reason;
   if (panel !== "share") say(reason);
@@ -345,12 +352,12 @@ function over(reason) {
 
 function strike(x, z, power) {
   if (live) live.strike(x, z, power); else engine.strike(x, z, power);
-  wake = Math.max(wake, performance.now() + 2600); // a paused well still answers a blow
+  rouse(2600); // a paused well still answers a blow
   $("hint").classList.add("done");
 }
 function grab(body, [x, y, z]) {
   if (live) live.grab(body, x, y, z); else engine.grab(0, body, x, y, z);
-  wake = Math.max(wake, performance.now() + 2600);
+  rouse(2600);
 }
 function letGo() {
   if (hold?.body >= 0) { if (live) live.release(); else engine.grab(0, -1); }
@@ -411,7 +418,7 @@ function pointers() {
       stage.classList.toggle("over-lava", Boolean(found?.lava) && !(found.body >= 0));
       scene.pointer = found?.lava && !(found.body >= 0) ? found.lava : null;
       if (scene.pointer) point(scene.pointer.x, scene.pointer.z, true);
-      wake = Math.max(wake, performance.now() + 200);
+      redraw(200);
       return;
     }
     const last = down.get(e.pointerId) ?? e;
@@ -443,12 +450,12 @@ function look(yaw, pitch) {
   scene.camera.yaw += yaw;
   scene.camera.pitch = Math.max(0.06, Math.min(1.35, scene.camera.pitch + pitch));
   scene.touched = performance.now();
-  wake = Math.max(wake, performance.now() + 900);
+  redraw(900);
 }
 function zoom(by) {
   scene.camera.zoom = Math.max(0.36, Math.min(2, scene.camera.zoom * by));
   scene.touched = performance.now();
-  wake = Math.max(wake, performance.now() + 900);
+  redraw(900);
 }
 
 function clock() {
@@ -460,6 +467,7 @@ function clock() {
 function pause(on = !paused) {
   if (live) return say("The server keeps time in a shared well.");
   paused = on;
+  stir = 0;
   clock();
 }
 
@@ -496,19 +504,40 @@ function keys() {
 
 // ---- Time -------------------------------------------------------------------------------------------------------
 
-let last = 0, debt = 0, slow = 0;
+// Frames arriving late? Try drawing fewer pixels, and keep to it only if that helped. A phone saving power shows
+// 30 frames a second however little there is to draw, and should not turn blurry for nothing.
+const pace = { sum: 0, frames: 0, before: 0, from: 1, rest: 0 };
+function adapt(gap, now) {
+  if (gap > 1000 || now < pace.rest) { pace.sum = pace.frames = 0; return; } // over a second was a sleeping tab
+  pace.sum += gap;
+  pace.frames += 1;
+  if (pace.frames < 40 && pace.sum < 1500) return;
+  const mean = pace.sum / pace.frames, before = pace.before;
+  pace.sum = pace.frames = pace.before = 0;
+  if (before && mean > before * 0.9) { // no better than it was
+    scene.quality = pace.from;
+    pace.rest = now + 30000;
+    resize();
+  } else if (mean > 21 && scene.quality > 0.3) {
+    Object.assign(pace, { before: mean, from: scene.quality });
+    scene.quality = Math.max(0.3, scene.quality * (mean > 60 ? 0.6 : 0.8));
+    resize();
+  }
+}
+
+let last = 0, debt = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const gap = now - last, ms = Math.min(gap, 100);
   last = now;
   meter.frames += 1;
-  const asleep = paused && now > wake;
-  if (!live && asleep) return;
+  const moving = live || !paused || now < stir;
+  if (!moving && now > wake) return;
 
   const start = performance.now();
   let ran = 0;
   if (live) ran = live.advance(ms, scene.show.embers);
-  else {
+  else if (moving) {
     debt += (ms / TICK) * (paused ? 1 : speed);
     ran = Math.min(Math.floor(debt), 12);
     debt = ran === 12 ? 0 : debt - ran;
@@ -525,14 +554,11 @@ function frame(now) {
     scene.marks.push({ ...hold.lava, radius: 0.26 - k * 0.14, ink: [1.6, 1.7, 1.8], strength: 0.5 + k, line: 0.10 + k * 0.16, fill: k * 0.25 });
   } else if (scene.pointer) scene.marks.push({ ...scene.pointer, radius: 0.12, ink: [0.7, 0.8, 0.9], strength: 0.55, line: 0.16 });
   if (live) for (const p of live.people) if (p.pointing && p.slot !== live.slot) scene.marks.push({ x: p.x, z: p.z, radius: 0.15, ink: PEOPLE[p.slot % 8], strength: 1, line: 0.2, fill: 0.2 });
-  scene.draw(ms, { moving: !calm.matches || Boolean(live) || !paused });
+  scene.draw(ms, { moving: Boolean(live) || !paused });
   follow();
   read(now);
 
-  // Too slow for this machine? Draw fewer pixels before dropping frames. A gap over a second was a sleeping tab.
-  const heavy = gap > 60;
-  slow = gap > 21 && gap < 1000 ? slow + (heavy ? 8 : 1) : Math.max(0, slow - 0.5);
-  if (slow > 40 && scene.quality > 0.3) { slow = 0; scene.quality = Math.max(0.3, scene.quality * (heavy ? 0.6 : 0.82)); resize(); }
+  adapt(gap, now);
 }
 
 // ---- Beginning --------------------------------------------------------------------------------------------------
@@ -561,7 +587,7 @@ async function begin() {
   const read = () => {
     const params = new URLSearchParams(location.search);
     palette = catalog.palettes.some((p) => p.id === params.get("palette")) ? params.get("palette") : "";
-    return Object.fromEntries(Object.keys(world).filter((key) => params.has(key)).map((key) => [key, params.get(key)]));
+    return Object.fromEntries(Object.keys(world).filter((key) => params.has(key)).map((key) => [key, short(params.get(key))]));
   };
   Object.assign(world, engine.json("/api/share", read()).config);
   build();
@@ -573,9 +599,9 @@ async function begin() {
   $("live").hidden = !server;
   $("liveNote").textContent = server ? "Up to eight people can work one well. Everyone's page runs the same simulation, and checks it against the server once a second." : "This copy of the page has no server behind it, so every well here is private. Run the project's own server to share one.";
 
-  const typed = later(260, () => { if ($("seed").value.trim()) forge({ seed: $("seed").value }); });
-  $("seed").addEventListener("input", typed);
-  $("seed").addEventListener("change", () => { if (!$("seed").value.trim()) $("seed").value = world.seed; });
+  const plant = () => { const seed = short($("seed").value); if (seed.trim() && seed !== world.seed) forge({ seed }); };
+  $("seed").addEventListener("input", later(260, plant));
+  $("seed").addEventListener("change", () => { plant(); $("seed").value = world.seed; }); // as the engine keeps it, 64 bytes at most
   $("seed").addEventListener("keydown", (e) => { if (e.key === "Enter") $("seed").blur(); });
   $("roll").addEventListener("click", roll);
   for (const dial of DIALS) {
@@ -595,7 +621,11 @@ async function begin() {
 
   pointers();
   keys();
-  addEventListener("popstate", () => forge(read(), { history: null }));
+  $("stage").addEventListener("webglcontextrestored", () => redraw(900));
+  addEventListener("popstate", () => {
+    forge(read(), { history: null });
+    for (const choice of document.querySelectorAll('[name="palette"]')) choice.checked = choice.value === palette;
+  });
   addEventListener("resize", measure);
   wide.addEventListener("change", () => show(wide.matches ? (panel === "tune" ? null : panel) : panel ?? "tune"));
   document.addEventListener("visibilitychange", watchServer);

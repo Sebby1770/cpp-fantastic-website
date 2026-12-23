@@ -47,7 +47,13 @@ export class Scene {
     this.time = 0;
     this.lost = false;
     canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); this.lost = true; });
-    canvas.addEventListener("webglcontextrestored", () => { this.build(); if (this.world) this.load(this.engine, this.world); this.lost = false; });
+    canvas.addEventListener("webglcontextrestored", () => { // nothing made before is of any use now
+      const { size } = this;
+      this.build();
+      if (size) this.resize(size.w, size.h);
+      if (this.world) this.load(this.engine, this.world);
+      this.lost = false;
+    });
     this.build();
   }
 
@@ -77,7 +83,7 @@ export class Scene {
     }));
     this.nothing = gl.createVertexArray();
     this.lava = this.texture(gl.RGBA16F, 128, 128, { mips: this.hdr, type: gl.FLOAT });
-    this.size = null;
+    this.size = this.rock = this.stars = this.lines = this.paths = null;
     this.bake();
     this.meshes();
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);

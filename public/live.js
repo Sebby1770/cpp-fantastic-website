@@ -105,5 +105,11 @@ export class LiveWell {
   grab(body, x, y, z) { this.say(2, body, x, y, z); }
   release() { this.say(2, -1, 0, 0, 0); }
   point(x, z, on = true) { this.say(3, on ? 1 : 0, x, z); }
-  close() { this.socket.close(1000); }
+  close() { // and not another word from it
+    const { socket } = this;
+    this.on = {};
+    socket.onmessage = socket.onclose = null;
+    if (socket.readyState === 0) socket.onopen = () => socket.close(1000); // browsers complain when a door is shut half open
+    else socket.close(1000);
+  }
 }

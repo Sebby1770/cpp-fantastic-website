@@ -58,6 +58,11 @@ describe("the page", { skip: chrome ? false : "no Chrome found; set CHROME to it
     assert.equal(await page.inside("scene.show.plain"), true);
     await page.key("p", "KeyP");
     assert.equal(await page.run("document.getElementById('pause').textContent"), "Play");
+    const tick = await page.inside("engine.tick");
+    for (let i = 0; i < 12; i += 1) { await page.mouse("mouseMoved", x + i, y); await sleep(25); }
+    assert.equal(await page.inside("engine.tick"), tick, "looking is not touching");
+    await page.key(" ", "Space");
+    await page.until(`engine.tick > ${tick + 30}`, "inside");
     assert.deepEqual(page.trouble, []);
     await page.close();
   });
@@ -103,6 +108,51 @@ describe("the page", { skip: chrome ? false : "no Chrome found; set CHROME to it
     await a.close();
   });
 
+  test("keeps its story straight when people change their minds", async () => {
+    const page = await browser.open(`${site}/?seed=first`);
+    const seed = () => page.run("new URLSearchParams(location.search).get('seed')");
+    await page.key("r", "KeyR");
+    await page.until("!location.search.includes('seed=first')");
+    await page.click("[data-tab=share]");
+    await page.click("#live");
+    await page.until("live?.ready", "inside");
+    await page.run("history.back()"); // out of a shared well, to another world
+    await page.until("document.getElementById('seed').value === 'first'");
+    assert.equal(await seed(), "first");
+    assert.equal(await page.inside("live"), null);
+    await page.run("for (let i = 0; i < 5; i += 1) document.getElementById('live').click()"); // in, out, in, out, in
+    await page.until("live?.checked > 1", "inside");
+    assert.match(await page.run("document.getElementById('liveState').textContent"), /Only you so far.*In step/);
+    await page.click("#live");
+    await page.run("document.getElementById('seed').focus(); document.getElementById('seed').select()");
+    await page.send("Input.insertText", { text: "x".repeat(9000) });
+    await page.until("new URLSearchParams(location.search).get('seed').startsWith('xxxx')");
+    await page.run("document.getElementById('seed').select()");
+    await page.send("Input.insertText", { text: "é".repeat(64) });
+    await page.run("document.getElementById('seed').blur()");
+    assert.equal(await page.run("document.getElementById('seed').value"), "é".repeat(32), "the field shows what the engine keeps");
+    await page.send("Page.navigate", { url: `${site}/?seed=${"y".repeat(5000)}&mode=nope&intensity=-7&palette=nope` });
+    await page.until("document.documentElement.dataset.ready === 'yes' && location.search.includes('yyyy')");
+    assert.deepEqual(page.trouble, []);
+    await page.close();
+  });
+
+  test("comes back when the graphics card has let go of it", async () => {
+    const page = await browser.open(`${site}/?seed=card`);
+    await page.until("engine.tick > 60", "inside");
+    await page.inside("(window.card = scene.gl.getExtension('WEBGL_lose_context')).loseContext()");
+    await page.until("scene.lost", "inside");
+    await page.key("2", "Digit2"); // another world in the meantime
+    await page.until("!location.search.includes('mode=orbit')");
+    page.trouble.length = 0; // Chrome itself reports the loss
+    await page.run("window.card.restoreContext()");
+    await page.until("!scene.lost && engine.tick > 150", "inside");
+    const { hot } = await page.colors();
+    assert.ok(hot > 0.02, `${(hot * 100).toFixed(1)}% of the picture glows`);
+    assert.deepEqual(page.trouble, []);
+    await page.close();
+  });
+
   test("fits every screen, with the whole well in view and nothing covered", async () => {
     const page = await browser.open(`${site}/?seed=fit`);
     for (const [width, height, mobile] of [[320, 568, true], [390, 844, true], [844, 390, true], [568, 320, true], [768, 1024, true], [1024, 768, false], [1280, 720, false], [1920, 1080, false]]) {
@@ -143,10 +193,12 @@ describe("the page", { skip: chrome ? false : "no Chrome found; set CHROME to it
   });
 
   test("still draws the well where there is no WebGL2", async () => {
-    const page = await browser.open(`${site}/?seed=flat`, { first: "const real = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return kind === 'webgl2' ? null : real.call(this, kind, ...rest) }" });
+    const page = await browser.open(`${site}/?seed=flat`, { first: "const real = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return kind === 'webgl2' ? null : real.call(this, kind, ...rest) }; window.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 33)" }); // and 30 frames a second, as on a phone saving power
     await page.until("engine.tick > 200", "inside");
     const { hot } = await page.colors();
     assert.ok(hot > 0.02, `${(hot * 100).toFixed(1)}% of the picture glows`);
+    await page.until("performance.now() > 6000");
+    assert.equal(await page.inside("scene.quality"), 1);
     await page.mouse("mousePressed", 640, 300, 1);
     await page.mouse("mouseReleased", 640, 300);
     assert.equal(await page.run("document.getElementById('flatNote').hidden"), false);
