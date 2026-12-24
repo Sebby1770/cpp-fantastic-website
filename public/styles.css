@@ -175,8 +175,8 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0 6px; border: 1px solid
   [data-sheet] .name p { display: none; } /* a tall sheet leaves room for the name and the well */
   .sheet .checks { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 }
-@media (max-width: 999.98px) and (max-height: 640px) {
-  .name p:not(.hint) { display: none; } /* on a short phone the crystals need that space */
+@media (max-width: 999.98px) and (max-height: 760px), (max-height: 680px) {
+  #tagline { display: none; } /* on a short screen the crystals need that space */
 }
 @media (max-width: 999.98px) and (min-width: 640px) {
   .sheet, .bench { inset-inline: 0; }

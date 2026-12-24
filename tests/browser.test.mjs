@@ -155,7 +155,7 @@ describe("the page", { skip: chrome ? false : "no Chrome found; set CHROME to it
 
   test("fits every screen, with the whole well in view and nothing covered", async () => {
     const page = await browser.open(`${site}/?seed=fit`);
-    for (const [width, height, mobile] of [[320, 568, true], [390, 844, true], [844, 390, true], [568, 320, true], [768, 1024, true], [1024, 768, false], [1280, 720, false], [1920, 1080, false]]) {
+    for (const [width, height, mobile] of [[320, 568, true], [390, 664, true], [390, 844, true], [844, 390, true], [568, 320, true], [768, 1024, true], [1024, 768, false], [1280, 600, false], [1280, 720, false], [1920, 1080, false]]) {
       await page.size(width, height, mobile);
       await page.until(`innerWidth === ${width} && innerHeight === ${height}`);
       await page.run("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done))))"); // let the page notice
@@ -167,9 +167,15 @@ describe("the page", { skip: chrome ? false : "no Chrome found; set CHROME to it
           const r = n.getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
           return r.left < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5 || !top || !(n.contains(top) || top.contains(n))
         }).map((n) => n.id || n.textContent)
-        return { wide: document.documentElement.scrollWidth - innerWidth, covered, open: scene.free, rim: [Math.min(...rim.map((p) => p.x)), Math.max(...rim.map((p) => p.x)), Math.min(...rim.map((p) => p.y)), Math.max(...rim.map((p) => p.y))] }
+        const words = ['name', 'tagline', 'hint'].map((id) => document.getElementById(id)).filter((n) => n.offsetParent).map((n) => n.getBoundingClientRect())
+        const gaps = Array.from({ length: engine.bodyCount }, (_, i) => engine.bodies.subarray(i * engine.bodyStride / 4)).flatMap(([bx, by, bz]) => {
+          const p = scene.project([bx, by, bz]), px = p.x * innerWidth, py = p.y * innerHeight
+          return words.filter((r) => px > r.left && px < r.right).map((r) => py - r.bottom)
+        })
+        return { gap: Math.round(Math.min(999, ...gaps)), wide: document.documentElement.scrollWidth - innerWidth, covered, open: scene.free, rim: [Math.min(...rim.map((p) => p.x)), Math.max(...rim.map((p) => p.x)), Math.min(...rim.map((p) => p.y)), Math.max(...rim.map((p) => p.y))] }
       })()`);
       assert.deepEqual([report.wide <= 0, report.covered], [true, []], name);
+      if (height > 400) assert.ok(report.gap > 0, `${name}: a crystal sits on the words, ${-report.gap} pixels deep`);
       const { open: { x, y, w, h }, rim: [left, right, top, bottom] } = report;
       assert.ok(left > x && right < x + w && top > 0 && bottom < y + h, `${name}: the well leaves the picture ${JSON.stringify(report)}`);
     }
