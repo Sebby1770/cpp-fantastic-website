@@ -137,11 +137,12 @@ function measure() {
   const sheet = panel && panel !== "tune" ? $(panel).getBoundingClientRect() : null;
   document.documentElement.style.setProperty("--bench", `${Math.round(wide.matches ? bench.height : innerHeight - (low.matches ? tabs.top : sheet?.top ?? (panel ? bench.top : tabs.top)))}px`);
   if (wide.matches) {
-    scene.free = { x: 0, y: 0, w: (sheet?.left ?? innerWidth) / innerWidth, h: bench.top / innerHeight };
+    const y = innerWidth < 1200 || innerHeight < 681 ? 0.06 : 0; // clear of the words, which take more of a small window
+    scene.free = { x: 0, y, w: (sheet?.left ?? innerWidth) / innerWidth, h: bench.top / innerHeight - y };
   } else if (low.matches) {
     scene.free = { x: 0, y: 0, w: (sheet ?? (panel ? bench : null))?.left / innerWidth || 1, h: tabs.top / innerHeight };
   } else {
-    const top = Math.min($("name").getBoundingClientRect().bottom, innerHeight * 0.3), bottom = sheet?.top ?? (panel ? bench.top : tabs.top);
+    const top = Math.min($("hint").getBoundingClientRect().bottom, innerHeight * 0.3), bottom = sheet?.top ?? (panel ? bench.top : tabs.top);
     scene.free = { x: 0, y: (top * 0.8) / innerHeight, w: 1, h: Math.max(0.2, (bottom - top * 0.8) / innerHeight) };
   }
   resize();

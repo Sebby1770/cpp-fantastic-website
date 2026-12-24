@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Crystals no longer cover the hint on phones, tablets and small windows.
+
 ## [5.0.0] - 2026-12-23
 
 One C++ engine now runs in the server and, as WebAssembly, in the page. Before this, GitHub Pages ran a JavaScript
